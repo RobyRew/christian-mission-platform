@@ -221,7 +221,7 @@ export async function expectNoScript(page: Page, parts = 0): Promise<void> {
 export interface ScreenRules {
   /** Each control marked `aria-invalid`: its four border colours, and the theme's danger colour. */
   invalid: { borders: string[]; danger: string; dangerValue: string }[];
-  /** The font sizes of a block's heading, an item's name and a field's legend, in pixels. */
+  /** The font sizes of the name of the page's open part, of an item's name and of a group's legend, in pixels. */
   headings: number[];
   itemLegends: number[];
   fieldLegends: number[];
@@ -284,9 +284,9 @@ export async function screenRules(page: Page): Promise<ScreenRules> {
     });
     return {
       invalid,
-      headings: all('.pe-block > details > .mk-part-head .mk-part-title').map(fontSize),
-      itemLegends: all('.pe-block .mk-part--item .mk-part-title').map(fontSize),
-      fieldLegends: all('.pe-block .se-fieldset:not(.pe-list) > legend').map(fontSize),
+      headings: all('.wb-edit #panel-title').map(fontSize),
+      itemLegends: all('.wb-edit .mk-part--item .mk-part-title').map(fontSize),
+      fieldLegends: all('.wb-edit .se-fieldset > legend').map(fontSize),
       markedLabels,
       cells: all('.se-table th, .se-table td, .pk-table th, .pk-table td').map(
         (cell) => getComputedStyle(cell).verticalAlign,

@@ -1,0 +1,94 @@
+---
+/**
+ * The testimonials of one state (docs/slices/P1-22.md, 3.8; docs/slices/P1-23.md, section 9): the chips Waiting,
+ * Published, Declined and Withdrawn, then a row for each: the first name, the day it was sent, and its words. One that
+ * waits without a consent says so in the place of its day. It stands beside the open one, whose row is a card, and is
+ * the page of a phone.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { type Status, wordsIn } from '@platform/showcase/input';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { countText } from '../applications/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { testimonialPath, TESTIMONIALS_PATH } from './paths.ts';
+import type { Told } from './told.ts';
+import { dayText, quoted, STATUS_WORDS } from './words.ts';
+
+import '../panel/person-row.css';
+
+interface Props {
+  told: Told;
+  locale: Locale;
+}
+
+const { told, locale } = Astro.props;
+const { status, rows, counts, open } = told;
+const t = translator(locale);
+const url = Astro.url;
+const now = new Date();
+
+const STATES: readonly Status[] = ['pending', 'published', 'declined', 'withdrawn'];
+const chips = STATES.map((state) => ({
+  value: state,
+  // What is done with is not counted: the number says what asks for somebody.
+  label:
+    state === 'pending' && counts.pending > 0
+      ? `${t(STATUS_WORDS.pending)} ${countText(locale, counts.pending)}`
+      : t(STATUS_WORDS[state]),
+  href: withQuery(TESTIMONIALS_PATH, url, state === 'pending' ? {} : { status: state }),
+  checked: state === status,
+}));
+---
+
+<div class="in-list">
+  <div class="in-chips">
+    <ChoiceChips name="status" legend={t('showcase.field.status')} options={chips} />
+  </div>
+  {rows.length === 0 ? (
+    <div class="in-empty">
+      <p>{t(`showcase.empty.${status}`)}</p>
+    </div>
+  ) : (
+    <div class="in-group">
+      <ul role="list" aria-label={t(STATUS_WORDS[status])}>
+        {rows.map((row) => {
+          const words = wordsIn(row.quote, row.originalLocale);
+          const without = row.consent === null && status === 'pending';
+          return (
+            <li
+              class:list={[
+                'pk-person',
+                'in-row',
+                'sc-row',
+                row.id === open?.id && 'pk-person--current',
+              ]}
+            >
+              <a
+                class="pk-person-main"
+                href={withQuery(testimonialPath(row.id), url)}
+                aria-current={row.id === open?.id ? 'page' : undefined}
+              >
+                <span class="pk-person-text">
+                  <span class="in-row-who">
+                    <span class="pk-person-name">{row.name}</span>
+                    {without ? (
+                      <span class="sc-without">{t('showcase.consent.none')}</span>
+                    ) : (
+                      <time datetime={row.createdAt.toISOString()}>
+                        {dayText(locale, row.createdAt, now)}
+                      </time>
+                    )}
+                  </span>
+                  <span class="sc-row-words" lang={words.lang}>
+                    {quoted(words)}
+                  </span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  )}
+</div>

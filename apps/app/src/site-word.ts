@@ -21,8 +21,8 @@ export type SiteWord = 'yes' | 'edit';
 /** How long a session lasts from the sign-in, given to the session helper (./session.ts) and counted here. */
 export const SESSION_LIFE_MS = 14 * 86_400_000;
 
-/** The page of the pages' editor, whose guard says who may edit. */
-export const EDITOR_PAGE = '/admin/pages';
+/** The place Website, whose guard says who may edit the pages. */
+export const EDITOR_PAGE = '/website';
 
 type Cookies = Pick<AstroCookies, 'get' | 'set' | 'delete'>;
 type Settings = Pick<AppSettings, 'secure' | 'siteCookieDomain'>;

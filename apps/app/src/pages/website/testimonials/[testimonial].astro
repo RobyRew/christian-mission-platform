@@ -1,0 +1,27 @@
+---
+/**
+ * One testimonial beside its list (docs/slices/P1-23.md, section 4), behind `testimonials.moderate` held anywhere; 404
+ * for one that is not of the reader's reach. Its forms post to `/admin/testimonials/<id>`, which comes back here.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import { readTold, statusOf, type ToldRead } from '../../../components/showcase/told.ts';
+import TestimonialsScreen from '../../../components/showcase/TestimonialsScreen.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const id = normalId(Astro.params['testimonial'] ?? '');
+const read: ToldRead =
+  id === undefined
+    ? { missing: true }
+    : await readTold(Astro.locals, actor, id, {
+        url: Astro.url,
+        locale,
+        page: 'testimonials.testimonial',
+      });
+Astro.response.status = statusOf(read);
+---
+
+<TestimonialsScreen read={read} actor={actor} locale={locale} />

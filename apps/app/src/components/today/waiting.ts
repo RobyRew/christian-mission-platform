@@ -33,7 +33,7 @@ import { moneyText } from '../finance/words.ts';
 import { INBOX_PATH, messagePath } from '../inbox/paths.ts';
 import { routeText } from '../inbox/words.ts';
 import { DATA_PLACE, requestAddress } from '../lifecycle/paths.ts';
-import { PAGES_PATH, pagePath } from '../page-editor/paths.ts';
+import { WEBSITE_PATH, websitePath } from '../page-editor/paths.ts';
 import { pageName } from '../page-editor/words.ts';
 import type { FaceIcon } from '../panel/faces.ts';
 import type { Kept } from '../panel/question.ts';
@@ -396,7 +396,13 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
         ].join(', '),
         end: sinceText(t, locale, sentOn, context.now),
         initials: initials(name),
-        does: { label: t('panel.today.open'), href: whole(testimonialPath(id), context) },
+        does: {
+          label: t('panel.today.open'),
+          href: withQuery(testimonialPath(id), context.url, {
+            ...(context.season?.carried === true ? of(context) : {}),
+            [FROM]: FROM_TODAY,
+          }),
+        },
       };
     }),
   pages: (rows, _count, context) =>
@@ -408,7 +414,10 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
               name: pageName(context.t, key),
               detail: context.t('panel.today.page'),
               icon: 'monitor' as const,
-              does: { label: context.t('panel.today.open'), href: whole(pagePath(key), context) },
+              does: {
+                label: context.t('panel.today.open'),
+                href: whole(websitePath(key), context),
+              },
             },
           ]
         : [],
@@ -492,7 +501,7 @@ function allOf(kind: QueueKind, context: WaitingContext): string {
     case 'testimonials':
       return whole(TESTIMONIALS_PATH, context);
     case 'pages':
-      return whole(PAGES_PATH, context);
+      return whole(WEBSITE_PATH, context);
     case 'materials':
       return withQuery((context.materials ?? MATERIALS).list, url, { all: '1', published: 'no' });
     case 'jobs':

@@ -259,9 +259,9 @@ describe('the open part', () => {
     expect(words(without)).toContain(t('season.pictures.candidatesNone'));
     expect(words(without)).not.toContain(t('season.pictures.consent'));
     expect(tagsOf(without, 'a')).toEqual([]);
-    const linked = await draw(opened(), { gallery: '/admin/gallery', query: '?lang=en' });
+    const linked = await draw(opened(), { gallery: '/website/pictures', query: '?lang=en' });
     expect(tagsOf(linked, 'a').map((link) => attribute(link, 'href'))).toEqual([
-      '/admin/gallery?lang=en',
+      '/website/pictures?lang=en',
     ]);
   });
 
@@ -288,7 +288,7 @@ describe('the open part', () => {
   test('an older page that emptied leads back to the newer ones and says nothing else', async () => {
     const markup = await draw(opened({ skipped: 24 }), {
       query: '?open=pictures&older=24',
-      gallery: '/admin/gallery',
+      gallery: '/website/pictures',
     });
     expect(chooser(markup)).toBe(true);
     expect(words(markup)).not.toContain(t('season.pictures.candidatesNone'));

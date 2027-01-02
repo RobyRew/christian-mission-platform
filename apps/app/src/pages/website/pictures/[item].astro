@@ -1,0 +1,23 @@
+---
+/**
+ * One picture beside the library (docs/slices/P1-23.md, section 4), behind `content.manage` for the organisation. Its
+ * forms post to `/admin/gallery/<id>`, which comes back here.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import { type LibraryRead, readLibrary, statusOf } from '../../../components/showcase/library.ts';
+import PicturesScreen from '../../../components/showcase/PicturesScreen.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const id = normalId(Astro.params['item'] ?? '');
+const read: LibraryRead =
+  id === undefined
+    ? { missing: true }
+    : await readLibrary(Astro.locals, actor, id, { url: Astro.url, page: 'pictures.item' });
+Astro.response.status = statusOf(read);
+---
+
+<PicturesScreen read={read} actor={actor} locale={locale} />

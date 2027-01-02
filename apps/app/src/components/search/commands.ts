@@ -120,7 +120,10 @@ export const COMMANDS = [
     label: 'panel.page.newTestimonial',
     words: 'search.do.new.words',
     icon: 'plus',
-    page: '/admin/testimonials/new',
+    page: '/website/testimonials',
+    query: { add: '1' },
+    at: 'testimonial-new',
+    asks: '/admin/testimonials/new',
   },
   {
     label: 'places.add',

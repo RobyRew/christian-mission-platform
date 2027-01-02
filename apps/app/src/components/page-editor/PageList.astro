@@ -1,0 +1,65 @@
+---
+/**
+ * The pages of the site, in the order of the site (docs/slices/P1-23.md, picture 35; docs/slices/P1-22.md, 3.8, "Pages"):
+ * whether a draft waits, how many texts are missing, and how often the page was opened this week for whoever may see it.
+ * A page nobody opened this week says nothing of it.
+ */
+import type { PageKey } from '@platform/content/blocks';
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import { countText } from '../applications/words.ts';
+
+import type { Website } from './load.ts';
+import { editorHref } from './view.ts';
+import { pageName } from './words.ts';
+
+interface Props {
+  site: Pick<Website, 'pages' | 'visits'>;
+  /** The page that is open. */
+  open: PageKey | undefined;
+  season: string | undefined;
+  locale: Locale;
+}
+
+const { site, open, season, locale } = Astro.props;
+const t = translator(locale);
+const counted = (base: string, count: number): string =>
+  t(plural(locale, base, count), { count: countText(locale, count) });
+---
+
+<nav class="wb-pages" aria-label={t('website.pages')}>
+  <ul>
+    {site.pages.map((page) => {
+      const missing = page.missing.ro + page.missing.es;
+      const visits = site.visits?.get(page.key) ?? 0;
+      return (
+        <li>
+          <a
+            href={editorHref(page.key, Astro.url, { season })}
+            aria-current={page.key === open ? 'page' : undefined}
+          >
+            <span class="wb-pages-line">
+              <strong>{pageName(t, page.key)}</strong>
+              {visits > 0 && <span>{counted('website.visits', visits)}</span>}
+            </span>
+            {(page.draft !== null || page.key === open) && (
+              <span data-drafted={page.key === open ? '' : undefined} hidden={page.draft === null}>
+                {t('website.draft')}
+              </span>
+            )}
+            {page.current === null && <span>{t('website.notYet')}</span>}
+            {(missing > 0 || page.key === open) && (
+              <span
+                class="pe-lacks"
+                data-lacks={page.key === open ? '' : undefined}
+                hidden={missing === 0}
+              >
+                {counted('website.texts', missing)}
+              </span>
+            )}
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+</nav>

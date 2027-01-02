@@ -30,11 +30,6 @@ export function typeName(t: Translate, type: string): string {
   return isMessageKey(key) ? t(key) : t('content.type.unknown');
 }
 
-/** The heading of a block's card: its type and its place on the page, counted from one. */
-export function blockHeading(t: Translate, type: BlockType, place: number): string {
-  return t('content.block.heading', { type: typeName(t, type), place: String(place) });
-}
-
 /** The first words of a text's source without the marks of its syntax, on one line. */
 function plainStart(source: string): string {
   return source
@@ -68,6 +63,29 @@ export function writtenOf(value: unknown): Written | undefined {
     : undefined;
 }
 
+/** The heading a rich text begins with, and the text after it. */
+function headed(source: string): { heading: string; rest: string } {
+  const match = /^\s*(#{2,3}\s+[^\n]+)(?:\n|$)/u.exec(source);
+  return match === null
+    ? { heading: '', rest: source }
+    : { heading: firstWords(match[1] ?? ''), rest: source.slice(match[0].length) };
+}
+
+/**
+ * The name of a part of a page: the heading an editor gave it, in the reader's language, or the one its text begins
+ * with, else the name of its kind.
+ */
+export function partName(t: Translate, block: Block, locale: Locale): string {
+  const text = 'heading' in block ? writtenOf(block.heading) : undefined;
+  const words =
+    block.type === 'rich_text'
+      ? headed(textIn(block.body, locale)).heading
+      : text === undefined
+        ? ''
+        : firstWords(textIn(text, locale));
+  return words === '' ? typeName(t, block.type) : words;
+}
+
 /** The fields whose words tell one block from the next, the first one written taken. */
 const TELLING = ['headline', 'heading', 'title', 'body', 'text', 'sentence'] as const;
 
@@ -77,8 +95,9 @@ export function blockWords(block: Block, locale: Locale): string {
   for (const field of TELLING) {
     const text = writtenOf(fields[field]);
     if (text === undefined) continue;
-    const words = firstWords(textIn(text, locale));
-    if (words !== '') return words;
+    const words = textIn(text, locale);
+    const first = firstWords(field === 'body' ? headed(words).rest : words);
+    if (first !== '') return first;
   }
   // A block without a heading of its own, such as a story, is told by the first words of its first scene.
   const list: readonly unknown[] =

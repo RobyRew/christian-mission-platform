@@ -1,0 +1,94 @@
+---
+/**
+ * One text in the language that is written (docs/slices/P1-22.md, 3.8, "Editor"): its name, the English over it in
+ * Romanian and Spanish, "Missing" while it has no words there, and the field. The other languages are sent with the form
+ * and not drawn (./shown.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Help from '../panel/Help.astro';
+import { faultText } from '../staff/words.ts';
+
+import type { Values } from './form.ts';
+
+interface Props {
+  /** The start of the control's id; the language ends it. */
+  id: string;
+  name: string;
+  label: string;
+  values: Values;
+  faults: ReadonlyMap<string, string>;
+  locale: Locale;
+  /** The language that is written. */
+  text: Locale;
+  max: number;
+  /** How many lines the field shows before it grows with its words; one line without it. */
+  rows?: number | undefined;
+  /** What nobody could know from the field: the marks of a text. */
+  hint?: string | undefined;
+  /** The text "Next missing" leads to. */
+  sought?: boolean;
+}
+
+const { id, name, label, values, faults, locale, text, max, rows, hint, sought } = Astro.props;
+const t = translator(locale);
+const field = `${name}.${text}`;
+const control = `${id}-${text}`;
+const value = values[field] ?? '';
+const english = (values[`${name}.en`] ?? '').trim();
+const missing = text !== 'en' && english !== '' && value.trim() === '';
+const fault = faults.get(field) ?? faults.get(name);
+const described =
+  [
+    text !== 'en' && english !== '' ? `${control}-source` : undefined,
+    hint === undefined ? undefined : `${control}-hint`,
+    fault === undefined ? undefined : `${control}-fault`,
+  ]
+    .filter((each) => each !== undefined)
+    .join(' ') || undefined;
+const shared = {
+  id: control,
+  name: field,
+  lang: text,
+  maxlength: max,
+  'aria-describedby': described,
+  'aria-invalid': fault === undefined ? undefined : ('true' as const),
+};
+---
+
+<div
+  class:list={['se-field pe-words', hint !== undefined && 'pk-helped']}
+  id={sought ? 'missing' : undefined}
+>
+  <div class="pk-help-head">
+    <label class="se-label" for={control}>
+      {label}
+      {text !== 'en' && english !== '' && (
+        <span class="pe-lacks" hidden={!missing}>
+          {t('website.missing')}
+        </span>
+      )}
+    </label>
+    {hint !== undefined && <Help about={label} />}
+  </div>
+  {text !== 'en' && english !== '' && (
+    <p class="pe-source" id={`${control}-source`} lang="en">
+      {english}
+    </p>
+  )}
+  {rows === undefined ? (
+    <input {...shared} type="text" value={value} autocomplete="off" />
+  ) : (
+    <textarea {...shared} rows={rows} set:text={value} />
+  )}
+  {hint !== undefined && (
+    <p id={`${control}-hint`} class="se-hint pk-help-text">
+      {hint}
+    </p>
+  )}
+  {fault !== undefined && (
+    <p id={`${control}-fault`} class="se-fault">
+      {faultText(t, 'content', fault)}
+    </p>
+  )}
+</div>

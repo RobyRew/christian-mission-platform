@@ -69,14 +69,15 @@ const SHARED: readonly string[] = ['/messages', '/messages/for-me'];
 
 /**
  * The page routes of the office: those under /admin, and those of People, of All people, of Money, of Materials, of a
- * message, of the season's settings and of Settings, which have their short address (docs/slices/P1-23.md, section 4).
+ * message, of the season's settings, of Settings and of Website, which have their short address (docs/slices/P1-23.md,
+ * section 4).
  * The choice of one's own notices has an address under /settings too, and is no page of the office.
  */
 const ADMIN_PAGES = Object.entries(ROUTES)
   .filter(
     ([pattern, entry]) =>
       entry.page === true &&
-      /^\/(admin|people|everyone|messages|money|materials|season|settings(?!\/notifications))(\/|$)/.test(
+      /^\/(admin|people|everyone|messages|money|materials|season|settings(?!\/notifications)|website)(\/|$)/.test(
         pattern,
       ) &&
       !SHARED.includes(pattern) &&

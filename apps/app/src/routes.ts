@@ -114,6 +114,9 @@ const SEASONS_OF_SEASON: Guard = {
  */
 const CONTENT: Guard = { kind: 'permission', permission: 'content.manage', target: organisation };
 
+/** `statistics.visits` for the organisation: the visits of the public site (docs/slices/P2-13.md). */
+const VISITS: Guard = { kind: 'permission', permission: 'statistics.visits', target: organisation };
+
 /** `roles.assign` for the organisation: Access, and the posts of its acts (docs/slices/P1-02.md, part 2, ruling 25). */
 const ROLES_ORGANISATION: Guard = {
   kind: 'permission',
@@ -421,7 +424,6 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },
     page: true,
   },
-  '/admin/seasons/[season]/hero': { methods: { POST: SEASONS_OF_SEASON } },
   '/admin/seasons/[season]/files/[asset]/[width].[format]': {
     methods: { GET: SEASONS_OF_SEASON },
   },
@@ -448,8 +450,28 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   // docs/slices/P1-04.md, part 2 (ruling 30): the page editor. A key that names no page is the route's 404.
+  // docs/slices/P1-23.md, section 4: the place Website. What stands under `/admin/pages` leads on to it and keeps the
+  // posts. `canvas` is the page as visitors will see it, the one address this service lets its own pages frame
+  // (docs/hardening.md, "The page in our own frame").
+  '/website': { methods: { GET: CONTENT }, page: true },
+  '/website/[key]': { methods: { GET: CONTENT }, page: true },
+  '/website/visits': { methods: { GET: VISITS }, page: true },
+  // The testimonials and the pictures, whose posts stay under `/admin/testimonials` and `/admin/gallery` with the
+  // guards below (docs/slices/P2-09.md).
+  '/website/testimonials': { methods: { GET: anywhere('testimonials.moderate') }, page: true },
+  '/website/testimonials/[testimonial]': {
+    methods: { GET: anywhere('testimonials.moderate') },
+    page: true,
+  },
+  '/website/pictures': { methods: { GET: CONTENT }, page: true },
+  '/website/pictures/[item]': { methods: { GET: CONTENT }, page: true },
   '/admin/pages': { methods: { GET: CONTENT }, page: true },
   '/admin/pages/[key]': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
+  '/admin/pages/[key]/canvas': { methods: { GET: CONTENT } },
+  '/admin/pages/[key]/save': { methods: { POST: CONTENT } },
+  // The words and the picture Home opens with in a state of a season: that part of it, and nothing more of it, for
+  // whoever may change the site's pages (docs/slices/P1-22.md, question 3).
+  '/admin/pages/[key]/opening': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
   '/admin/pages/[key]/upload': { methods: { POST: CONTENT } },
   '/admin/pages/[key]/preview': { methods: { GET: CONTENT }, page: true },
   '/admin/pages/[key]/history': { methods: { GET: CONTENT }, page: true },
@@ -826,12 +848,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/statistics/seasons': { methods: { GET: anywhere('statistics.people') }, page: true },
-  '/admin/statistics/visits': {
-    methods: {
-      GET: { kind: 'permission', permission: 'statistics.visits', target: organisation },
-    },
-    page: true,
-  },
+  '/admin/statistics/visits': { methods: { GET: VISITS }, page: true },
   '/admin/audit': {
     methods: { GET: { kind: 'permission', permission: 'audit.read', target: organisation } },
     page: true,
@@ -863,7 +880,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/testimonials/[testimonial]/photo': {
     methods: { GET: anywhere('testimonials.moderate'), POST: anywhere('testimonials.moderate') },
   },
-  '/admin/gallery': { methods: { GET: CONTENT }, page: true },
+  '/admin/gallery': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
   '/admin/gallery/upload': { methods: { POST: CONTENT } },
   '/admin/gallery/[item]': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
   '/admin/gallery/[item]/image': { methods: { GET: CONTENT } },

@@ -63,16 +63,16 @@ describe('what counts as typed', () => {
 });
 
 describe('where a link leads', () => {
-  const HERE = 'https://app.example.org/admin/pages/home?lang=en';
+  const HERE = 'https://app.example.org/website/home?lang=en';
   const lead = (href: string, more: { target?: string; download?: boolean } = {}) =>
     leadOf({ href, target: '', download: false, ...more }, HERE);
 
   test('away: another page, another address of this one, the page itself again, the public site', () => {
     for (const href of [
-      'https://app.example.org/admin/pages/home/preview?lang=en',
-      'https://app.example.org/admin/pages/home?lang=ro',
-      'https://app.example.org/admin/pages/home?lang=en&block=bexample01#bexample01',
-      'https://app.example.org/admin/pages/home?lang=en',
+      'https://app.example.org/website/about?lang=en',
+      'https://app.example.org/website/home?lang=ro',
+      'https://app.example.org/website/home?lang=en&part=bexample01#panel',
+      'https://app.example.org/website/home?lang=en',
       'https://example.org/',
     ]) {
       expect(lead(href), href).toBe('away');

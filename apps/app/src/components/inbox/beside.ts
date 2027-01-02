@@ -1,7 +1,8 @@
 /**
- * What stands beside a message opened from Today (`?from=today`; docs/slices/P1-22.md, 3.1 and 3.3): what waits, as the
- * list of Today draws it, and the way back to it. An application reads the same in ../today/RecordBeside.astro. The
- * names of the list are a reading of their own, recorded once (`readBeside` of src/panel/queue/today.ts).
+ * What stands beside a message, or a testimonial, opened from Today (`?from=today`; docs/slices/P1-22.md, 3.1 and 3.3):
+ * what waits, as the list of Today draws it, and the way back to it. An application reads the same in
+ * ../today/RecordBeside.astro. The names of the list are a reading of their own, recorded once (`readBeside` of
+ * src/panel/queue/today.ts).
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { type Locale, translator } from '@platform/i18n';
@@ -29,13 +30,9 @@ export async function besideToday(
   actor: Actor,
   id: string,
   { url, locale }: { url: URL; locale: Locale },
+  stands = placeOf('/messages/[id]', messagePath(id), { id }),
 ): Promise<TodayBeside> {
-  const { season, carried } = await panelFrame(
-    locals,
-    actor,
-    placeOf('/messages/[id]', messagePath(id), { id }),
-    url,
-  );
+  const { season, carried } = await panelFrame(locals, actor, stands, url);
   const inFrame = season === undefined ? undefined : { id: season.id, carried };
   const queue = await readBeside(locals.services().pool, actor, season, locals.requestId, id);
   return {

@@ -992,7 +992,8 @@ test.describe('the bar for whoever may edit, on a wide screen', { tag: HOME_TAG 
       await standOnOneLine(page, page.locator('[data-site-bar]').locator('[data-edit-page]'));
     });
 
-    // "Edit this page" is its pencil alone: its words pressed the name onto a second line, and earlier onto a third.
+    // "Edit this page" has its words from 76 rem of the bar, its pencil alone below: on a narrower bar the words pressed
+    // the name onto a second line.
     test(`keeps the name of the site on one line at every desk (${locale})`, async ({ page }) => {
       await signedIn(page, 'edit');
       await page.goto(`${WEB_HOME_ORIGIN}/get-involved?lang=${locale}`);
@@ -1000,8 +1001,12 @@ test.describe('the bar for whoever may edit, on a wide screen', { tag: HOME_TAG 
       for (const width of [1216, 1312, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         expect((await box(bar.locator('[data-wordmark]'))).height, String(width)).toBe(TARGET);
-        await expect(bar.locator('[data-edit-page]')).toBeVisible();
+        // The words are in reach of a screen reader at every width; drawn, they are wider than the box of a hidden text.
+        const words = bar.locator('[data-edit-page] span');
+        expect((await box(words)).width, String(width)).toBeGreaterThan(1);
       }
+      await page.setViewportSize({ width: 1024, height: 768 });
+      expect((await box(bar.locator('[data-edit-page] span'))).width).toBeLessThanOrEqual(1);
     });
   }
 });
@@ -1037,7 +1042,7 @@ test.describe('the frame for whoever is signed in to the app', () => {
   }) => {
     await signedIn(page, 'edit');
     await page.goto(`${WEB_ORIGIN}/about`);
-    const address = `${APP_ORIGIN}/admin/pages/about`;
+    const address = `${APP_ORIGIN}/website/about`;
     await page.getByRole('button', { name: 'Menu' }).click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
     await expect(menu.getByRole('link', { name: 'Edit this page' })).toHaveAttribute(

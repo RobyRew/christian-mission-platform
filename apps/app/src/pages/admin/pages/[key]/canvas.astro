@@ -1,0 +1,150 @@
+---
+/**
+ * The page as visitors will see it, for the frame of the page editor (docs/slices/P1-23.md, section 4, Website), behind
+ * `content.manage` for the organisation: the draft's words, or the page's own where there is no draft, or those of a
+ * version (`?version=`), in the language that is written in (`?text=`), each part on a card of its own and drawn by the
+ * site's components with the site's own style sheet. On Home the opening is that of the season in hand, in the state
+ * `?state=` names.
+ *
+ * It is the one page of this service that may stand in a frame, and only in one of this service
+ * (src/middleware.ts; docs/hardening.md, "The page in our own frame"). Nothing of the page works here: no script runs,
+ * no form can be sent, and what a part holds is out of the reach of a finger, of the keyboard and of a screen reader
+ * (`inert`). Over each part lies a link that opens it in the editor, so a press leads there without a script as well.
+ * `app` counts no visits, and no address of the site is asked for here, so a page that is looked at leaves no trace.
+ */
+import { isPageKey } from '@platform/content/store';
+import { applyPath } from '@platform/core/identity';
+import { homeState } from '@platform/home/compose';
+import PageHeader from '@platform/home/pages/PageHeader.astro';
+import { translator } from '@platform/i18n';
+
+import { type Card, cardsOf, isBegun } from '../../../../components/page-editor/canvas-cards.ts';
+import { type Canvas, readCanvas } from '../../../../components/page-editor/canvas-read.ts';
+import CanvasBlock from '../../../../components/page-editor/CanvasBlock.astro';
+import CanvasCard from '../../../../components/page-editor/CanvasCard.astro';
+import { preparesSeason } from '../../../../components/page-editor/opening.ts';
+import { type Refusal, refusalOf } from '../../../../components/page-editor/refusal.ts';
+import { editorHref, viewOf } from '../../../../components/page-editor/view.ts';
+import { pageName, partName, typeName } from '../../../../components/page-editor/words.ts';
+import { asStaff, staffRequest } from '../../../../staff.ts';
+import '../../../../components/page-editor/canvas.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const { settings, appearance, requestId } = Astro.locals;
+const raw = Astro.params['key'];
+const key = isPageKey(raw) ? raw : undefined;
+const view = viewOf(Astro.url);
+/** The language the page is drawn in: the one that is written in, not the reader's own. */
+const language = view.text;
+const number = view.version;
+const named = Astro.url.searchParams.has('version');
+
+let canvas: Canvas | undefined;
+let refusal: Refusal | undefined;
+if (key !== undefined && named === (number !== undefined)) {
+  try {
+    const { pool } = Astro.locals.services();
+    canvas = await asStaff(pool, actor, 'content.manage', (client) =>
+      readCanvas(client, key, {
+        number,
+        season: view.season,
+        state: view.state,
+        prepares: preparesSeason(actor),
+      }),
+    );
+  } catch (error) {
+    refusal = refusalOf(error, { requestId, page: 'content.canvas' });
+  }
+}
+const missing = canvas === undefined || (number !== undefined && canvas.revision === null);
+Astro.response.status = refusal?.status ?? (missing ? 404 : 200);
+
+const cards: Card[] =
+  key === undefined || canvas === undefined || missing
+    ? []
+    : cardsOf(key, canvas.blocks, homeState(canvas.season));
+const apply =
+  canvas?.season?.state === 'registration_open' ? applyPath(canvas.season.slug) : undefined;
+/** A version that is looked at is not written in: its parts lead nowhere. */
+const writes = number === undefined;
+const nameOf = ({ id, block }: Card): string => {
+  if (block !== null) return partName(t, block, locale);
+  if (id === 'season') return t('website.part.season');
+  return id === 'dates' ? t('website.part.dates') : typeName(t, 'hero');
+};
+
+const title = key === undefined ? t('content.refused.not_found') : pageName(t, key);
+const SAYS = {
+  page: undefined,
+  season: 'website.filled.season',
+  published: 'website.filled.published',
+  aside: 'website.aside',
+} as const;
+const says = ({ shows }: Card): string | undefined => {
+  const words = SAYS[shows];
+  return words === undefined ? undefined : t(words);
+};
+/** Where a press on a part leads: the same page, language, state and season, with that part open. */
+const open = (part: string): string =>
+  key === undefined
+    ? ''
+    : editorHref(key, Astro.url, {
+        part,
+        text: view.text,
+        season: view.season,
+        state: part === view.part ? view.state : undefined,
+      });
+/** A page without an opening of its own has its name over its parts, as on the site. */
+const heads =
+  key !== undefined && key !== 'home' && cards.length > 0 && canvas?.blocks[0]?.type !== 'hero';
+---
+
+<!doctype html>
+<html lang={language} data-theme={appearance}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{title}</title>
+  </head>
+  <body class="cv">
+    <div class="cv-page">
+      {heads && key !== undefined && (
+        <div class="cv-part" inert>
+          <PageHeader locale={language} title={pageName(translator(language), key)} />
+        </div>
+      )}
+      {cards.map((card) => (
+        <CanvasCard
+          id={card.id}
+          name={nameOf(card)}
+          lang={locale}
+          says={says(card)}
+          empty={t(isBegun(card.block) ? 'website.short' : 'website.empty')}
+          href={writes && card.part !== undefined ? open(card.part) : undefined}
+          open={writes && card.part !== undefined && card.part === view.part}
+          moves={writes && card.moves}
+        >
+          {card.shows === 'page' && canvas !== undefined && key !== undefined && (
+            <CanvasBlock
+              page={key}
+              card={card}
+              canvas={canvas}
+              locale={language}
+              organisation={settings.organisation}
+              acceptLanguage={Astro.request.headers.get('accept-language')}
+              apply={apply}
+            />
+          )}
+        </CanvasCard>
+      ))}
+      {cards.length === 0 && (
+        <p class="cv-filled" lang={locale}>
+          {missing ? t('content.refused.not_found') : t('content.editor.empty')}
+        </p>
+      )}
+    </div>
+  </body>
+</html>

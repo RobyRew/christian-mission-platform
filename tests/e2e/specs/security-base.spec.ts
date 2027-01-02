@@ -217,6 +217,19 @@ test.describe('the content policy of an answer that is not a page', () => {
     });
   }
 
+  // docs/hardening.md, "The page in our own frame": the one page of `app` that a page of `app` may frame is drawn for
+  // whoever edits it. The answer to anybody else keeps what every other answer has (page-editor-rules.spec.ts reads
+  // the page itself, signed in).
+  test('app lets nobody frame its refusal of the page that stands in the editor’s frame', async ({
+    request,
+  }) => {
+    const path = '/admin/pages/terms/canvas';
+    const response = await request.get(`${APP_ORIGIN}${path}`, { maxRedirects: 0 });
+    expect(response.status()).toBe(401);
+    const policy = directives(policyOf(response.headers(), path));
+    expect(policy.get('frame-ancestors')).toEqual(["'none'"]);
+  });
+
   test('names the donate host where the site has a donate action, and never the statistics origin', async ({
     request,
   }) => {

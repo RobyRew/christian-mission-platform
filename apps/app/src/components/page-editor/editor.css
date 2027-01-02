@@ -1,51 +1,160 @@
 /*
- * What only the page editor's pages draw (docs/slices/P1-04.md, ruling 37): a block's fields, the items of a
- * list in it, a picture's small preview, the forms beside a block. Imported after ../staff/editor.css,
- * which holds what both staff editors draw alike (ruling 29). Tokens of packages/ui only. No rule here
- * needs a script.
+ * The fields of a part of a page (docs/slices/P1-23.md, picture 35; docs/slices/P1-22.md, 3.8), in the column beside the
+ * page (./website.css). Imported after ../staff/editor.css, which holds what the staff editors draw alike, and after the
+ * rows of ../makers/makers.css, which the items of a list are. Tokens of packages/ui only. No rule here needs a script.
  */
 
-/* How many translations are missing, and the way to the first of them. */
-.pe-missing {
+.wb-edit :is(h2, h3, h4, p, ul, ol) {
+  margin: 0;
+}
+
+.wb-edit .se-label,
+.pe-group > legend {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.pe-words .se-label {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.125rem 0.75rem;
 }
 
-/* A group of fields inside a block: a link, an action, a picture, a list and its items. */
-.pe-group,
-.pe-picture,
-.pe-list {
-  padding-block-start: 1rem;
-  border-block-start: 0.0625rem solid var(--hair-soft);
+.pe-words .pk-help-head,
+.pe-words .se-label {
+  flex: 1;
 }
 
-/* A list is named a step above its items (P1-04 ruling 50). */
-.pe-list > legend {
-  font-size: var(--mp-text-body);
+/* What a text lacks: a word, in the colour of what waits. */
+.pe-lacks {
+  color: var(--rw-warn);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
-/* The rows of a list's items carry their own hairlines. */
-.pe-list > .mk-items {
-  border-block-start: 0.0625rem solid var(--hair-soft);
+/* The English a translation is written from, over its field. */
+.pe-source {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+  white-space: pre-line;
 }
 
-/* A picture's preview: small, its width and height kept by the attributes on the element. */
-.pe-thumb {
-  max-width: 12rem;
-}
-
-/* With a large text on a small phone the file's field and the upload's button keep inside the card. */
-.pe-picture input[type='file'] {
+.wb-edit
+  :is(
+    input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden']),
+    select,
+    textarea
+  ) {
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
-  max-width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.5625rem 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 0.875rem;
+  background: var(--mp-sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.45;
 }
 
-.pn .pe-picture .se-button {
-  white-space: normal;
+.wb-edit textarea {
+  field-sizing: content;
+  min-height: 5.25rem;
+  max-height: 24rem;
+  resize: vertical;
 }
 
-/* When a step happens: the choices, and under them the field of the one chosen. */
+/* The drawing of a menu's arrow is the page's, as in ../staff/editor.css. */
+.wb-edit select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 2.5rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+    linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.3125rem) 50%,
+    calc(100% - 1rem) 50%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+}
+
+.wb-edit :is(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--rw-danger);
+  box-shadow: inset 0 0 0 0.0625rem var(--rw-danger);
+}
+
+.wb-edit :is(input, select, textarea):focus-visible {
+  border-color: var(--ink);
+  outline: 0.0625rem solid var(--ink);
+  outline-offset: 0;
+}
+
+/* The hour of a moment and its words, on one line. */
+.pe-moment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: start;
+}
+
+/* The words go under their hour where the letters are large and the panel is narrow. */
+.pe-moment > :first-child {
+  flex: 0 0 6.75rem;
+}
+
+.pe-moment > :last-child {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.pe-moment input[type='time'] {
+  padding-inline: 0.75rem 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-moment input[type='time']::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+/* A link or the button of a part: its words and where it leads, under one name. */
+.pe-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pe-group > legend {
+  float: none;
+  margin-block-end: 0.5rem;
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+
+.pe-linked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* The words and the address are the link's: a button that applies or gives has its own. */
+@supports selector(:has(*)) {
+  .pe-group:has(select option:not([value='link']):checked) .pe-linked {
+    display: none;
+  }
+}
+
+/* ---- A picture: one row that takes a file ---------------------------------------------------------------- */
+
+.pe-picture,
+.pe-list,
 .pe-when {
   display: flex;
   flex-direction: column;
@@ -53,9 +162,141 @@
   min-width: 0;
 }
 
-.pe-when-day {
-  max-width: 16rem;
+.pe-drop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 3.375rem;
+  padding: 0.375rem 0.6875rem;
+  border-radius: 0.875rem;
+  box-shadow: inset 0 0 0 0.0625rem var(--hair);
+  cursor: pointer;
 }
+
+.pe-drop :is(img, .pe-drop-none),
+.wb-stored img {
+  flex: none;
+  width: 3.5rem;
+  height: 2.625rem;
+  border-radius: 0.625rem;
+  background: var(--mp-press);
+  object-fit: cover;
+}
+
+.pe-drop-none {
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+
+.pe-drop-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.pe-drop-words strong {
+  font-size: 0.9375rem;
+  font-weight: 620;
+}
+
+.pe-drop-words > span {
+  color: var(--ink-2);
+}
+
+/* Nothing is dropped with a finger. */
+.pe-touched {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .pe-dropped {
+    display: none;
+  }
+
+  .pe-touched {
+    display: inline;
+  }
+}
+
+/* The whole row is the file's: the browser's own button is not drawn, and its focus is the row's. Without a script the
+   name of the file that was chosen stands in the button's place. */
+.pe-drop input[type='file'] {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 8rem;
+  margin-inline-start: auto;
+  color: var(--ink-2);
+  font-size: 0.75rem;
+}
+
+@media (scripting: none) {
+  /* The browser's own field is as wide as its words: it has a line under the name of the picture. */
+  .pe-drop {
+    flex-wrap: wrap;
+  }
+
+  .pe-drop-words {
+    flex: 1 1 0;
+  }
+
+  .pe-drop input[type='file'] {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+
+.wb[data-live] .pe-drop input[type='file'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.wb[data-live] .pe-send {
+  display: none;
+}
+
+.pe-drop:has(:focus-visible) {
+  outline: 0.125rem solid var(--ink);
+  outline-offset: 0.125rem;
+}
+
+.pe-drop[data-over] {
+  background: var(--mp-brand-soft);
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+
+@media (hover: hover) {
+  .pe-drop:hover {
+    box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+  }
+}
+
+.pe-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.pe-send {
+  align-self: flex-start;
+}
+
+/* An upload form holds hidden fields only: its file input and button stand among the fields of the part. */
+.pe-upload {
+  display: none;
+}
+
+/* ---- When a step happens: the choices, and under them the field of the one that is chosen ----------------- */
 
 @supports selector(:has(*)) {
   .pe-when:not(:has(input[value='day']:checked)) .pe-when-day,
@@ -64,28 +305,20 @@
   }
 }
 
-/* An upload form holds hidden fields only: its file input and button are drawn in the block's card. */
-.pe-upload {
+/* ---- The items of a list --------------------------------------------------------------------------------- */
+
+.pe-list {
+  gap: 0;
+}
+
+/* The row that adds one more is an action and not an item. */
+.pe-adds > details:not([open]) > .mk-part-head {
+  display: flex;
+  justify-content: center;
+}
+
+.pe-adds .mk-part-chevron {
   display: none;
-}
-
-/* The form that adds a block after another. */
-.pe-add {
-  align-items: flex-end;
-}
-
-.pe-add .se-field {
-  flex: 1 1 14rem;
-}
-
-/* "Not saved yet" stands in the bar of a form with something typed, and nowhere else (./leaving.ts). */
-.pe-block form:not([data-unsaved]) .pk-savebar-note {
-  display: none;
-}
-
-/* It says there too that the server could not be reached and nothing was sent. */
-.pe-block .pk-savebar-note[role='alert'] {
-  color: var(--rw-danger);
 }
 
 /* The question before typed text is left has three answers: on a phone the one that lets go of the text stands over
@@ -96,9 +329,4 @@
     grid-template-columns: auto minmax(0, 1fr);
     align-items: end;
   }
-}
-
-/* The question asked before a discard or a restore. */
-.pe-confirm h2 {
-  font-size: var(--mp-text-body);
 }

@@ -1,0 +1,378 @@
+---
+/**
+ * The library of pictures (docs/slices/P2-09.md, PUB-08; docs/slices/P1-22.md, 3.8, repair 32; docs/slices/P1-23.md,
+ * section 4), a view of the place Website and the one library the site and the seasons choose from. It is the one
+ * drawing of it, whatever address it is drawn for: the list, an open picture, and the addresses under `/admin/gallery`
+ * the forms post to when a post is refused or asks a question. ./library.ts reads it.
+ *
+ * - The list: what is not on the site, what is, and the posts of the organisation's accounts. Those that are ready and
+ *   have their words can be ticked and published together, behind a sheet that asks for the word of who is seen on them.
+ * - An open picture stands beside the same list. "Publish" saves what is typed and puts it on the site; to take one off
+ *   that a page or a season uses, and to delete one, asks first and names the places.
+ *
+ * Every form works without a script.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { GALLERY_VIEWS, type GalleryView } from '@platform/showcase/gallery';
+import { wordsIn } from '@platform/showcase/input';
+import { type Locale, type MessageKey, plural, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Tick from '@platform/ui/components/Tick.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { countText } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import PickBar from '../panel/PickBar.astro';
+import Question from '../panel/Question.astro';
+import Strip from '../panel/Strip.astro';
+import { withQuery } from '../staff/paths.ts';
+import { MOST_PUBLISHED } from './actions.ts';
+import AddPictures from './AddPictures.astro';
+import type { LibraryPost, LibraryRead } from './library.ts';
+import Lines from './Lines.astro';
+import {
+  ADD_PICTURES_ID,
+  picturePath,
+  picturePost,
+  PICTURES_PATH,
+  PICTURES_POST,
+} from './paths.ts';
+import PictureGrid from './PictureGrid.astro';
+import PictureRecord from './PictureRecord.astro';
+import { lostText } from './uses.ts';
+import { pictureValues } from './values.ts';
+import { dayText, doneText, SOURCE_WORDS } from './words.ts';
+import '../applications/people.css';
+import '../inbox/messages.css';
+import '../staff/editor.css';
+import './showcase.css';
+
+interface Props {
+  read: LibraryRead;
+  post?: LibraryPost | undefined;
+  actor: Actor;
+  locale: Locale;
+}
+
+const { read, post = {}, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const { library } = read;
+const open = library?.open;
+const item = open?.item;
+const drawn = post.refusal === undefined && post.asked === undefined && post.tooMany !== true;
+
+const VIEW_WORDS: Readonly<Record<GalleryView, MessageKey>> = {
+  waiting: 'showcase.view.waiting',
+  published: 'showcase.view.published',
+  accounts: 'showcase.view.accounts',
+};
+const listPath = (view: GalleryView): string =>
+  withQuery(PICTURES_PATH, url, view === 'waiting' ? {} : { view });
+const chips = GALLERY_VIEWS.map((view) => ({
+  value: view,
+  label: `${t(VIEW_WORDS[view])} ${countText(locale, library?.counts[view] ?? 0)}`,
+  href: listPath(view),
+  checked: view === library?.view,
+}));
+const items = library?.items ?? [];
+/** No picture at all: the place to add the first ones is the page. */
+const none = library !== undefined && GALLERY_VIEWS.every((view) => library.counts[view] === 0);
+
+const shows = item?.alt === null || item === undefined ? undefined : wordsIn(item.alt, locale);
+const name = shows?.text ?? t('showcase.tile.noWords');
+const own = library?.view === 'accounts' ? { view: 'accounts' } : {};
+const self = item === undefined ? '' : withQuery(picturePath(item.id), url, own);
+const action = item === undefined ? '' : withQuery(picturePost(item.id), url, own);
+const version = String(item?.version ?? '');
+const at = items.findIndex((each) => each.id === item?.id);
+const beside = (offset: number): string | undefined => {
+  const other = at < 0 ? undefined : items[at + offset];
+  return other === undefined ? undefined : withQuery(picturePath(other.id), url, own);
+};
+
+/** What was done, as the address says it, and only while it still holds. */
+const doing = url.searchParams.get('done');
+const countOf = (key: string): number => {
+  const text = url.searchParams.get(key) ?? '';
+  return /^[1-9][0-9]{0,2}$/.test(text) ? Number(text) : 0;
+};
+const published = countOf('count');
+const left = countOf('left');
+const numbered = (base: string, count: number): string =>
+  t(plural(locale, base, count), { count: countText(locale, count) });
+const holds =
+  doing === 'gallery.publish'
+    ? item !== undefined && item.publishedAt !== null
+    : doing === 'gallery.unpublish'
+      ? item?.publishedAt === null
+      : true;
+const done =
+  !drawn || !holds
+    ? undefined
+    : doing === 'pictures.publish'
+      ? published > 0
+        ? numbered('showcase.published', published)
+        : undefined
+      : doneText(t, doing);
+const then =
+  doing === 'pictures.publish' && left > 0 && drawn ? numbered('showcase.left', left) : undefined;
+/** Nothing takes back the last step where the database would refuse the way back: a picture with no consent (0108). */
+const undo =
+  item === undefined ||
+  (doing !== 'gallery.publish' && doing !== 'gallery.unpublish') ||
+  (doing === 'gallery.unpublish' && item.consentAt === null)
+    ? undefined
+    : {
+        action,
+        fields: [
+          ['action', doing === 'gallery.publish' ? 'gallery.unpublish' : 'gallery.publish'],
+          ['expected', version],
+          ['confirm', 'yes'],
+        ] as const,
+      };
+
+const ticked = post.ticked ?? [];
+const many = ticked.length;
+const PICK_ID = 'pictures-publish';
+const FORM_ID = 'picture-form';
+const MENU_ID = 'picture-more';
+---
+
+<Panel
+  title={t(read.refusal === undefined ? 'panel.place.website' : 'error.server.title')}
+  documentTitle={t(item === undefined ? 'panel.tab.pictures' : 'panel.page.galleryItem')}
+  locale={locale}
+  place={PICTURES_PATH}
+>
+  {library !== undefined && !none && (
+    <a
+      slot="actions"
+      class="se-button pk-button ap-soft"
+      href={`${withQuery(PICTURES_PATH, url, { add: '1' })}#${ADD_PICTURES_ID}`}
+      data-add-open={item === undefined ? true : undefined}
+    >
+      <Icon name="plus" size={18} />
+      <span>{t('showcase.button.addPictures')}</span>
+    </a>
+  )}
+  {library === undefined ? (
+    read.missing ? (
+      <Empty title={t('showcase.gallery.missing')} icon="image">
+        <Action href={withQuery(PICTURES_PATH, url)}>{t('showcase.gallery.back')}</Action>
+      </Empty>
+    ) : (
+      <Empty title={t('error.server.text')} icon="alert" />
+    )
+  ) : open === undefined || item === undefined ? (
+    <div class="sc-library">
+      {done === undefined && then !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{then}</p>
+        </Notice>
+      )}
+      {done !== undefined && <DoneLine done={done} then={then} />}
+      <Lines url={url} locale={locale} refusal={post.refusal} said={false} />
+      {post.tooMany === true && (
+        <Notice tone="refused" role="alert">
+          <p>{t('showcase.refused.most', { count: countText(locale, MOST_PUBLISHED) })}</p>
+        </Notice>
+      )}
+      <AddPictures
+        shown={none || (drawn && url.searchParams.get('add') === '1')}
+        first={none}
+        locale={locale}
+      />
+      {!none && (
+        <>
+          <ChoiceChips name="view" legend={t('showcase.views')} options={chips} />
+          {items.length === 0 ? (
+            <p class="sc-quiet">{t(`showcase.noPictures.${library.view}`)}</p>
+          ) : library.view === 'published' ? (
+            <PictureGrid library={library} locale={locale} />
+          ) : (
+            <>
+              <form
+                method="post"
+                action={withQuery(PICTURES_POST, url, own)}
+                id={PICK_ID}
+                class="sc-pick"
+              />
+              <div class="pk-hold" data-pick>
+                <PictureGrid library={library} locale={locale} picks={PICK_ID} ticked={ticked} />
+                <PickBar
+                  locale={locale}
+                  count={many}
+                  clear={listPath(library.view)}
+                  counts="showcase.chosen"
+                >
+                  <Action kind="primary" form={PICK_ID} name="action" value="pictures.publish">
+                    {t('showcase.button.publish')}
+                  </Action>
+                </PickBar>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  ) : (
+    <div class="in-beside sc-beside sc-beside--picture">
+      <Beside
+        listName={t('panel.tab.pictures')}
+        record={{
+          name,
+          lang: shows?.lang,
+          about: [
+            ...(item.source === 'upload' ? [] : [`${t(SOURCE_WORDS[item.source])}.`]),
+            t('showcase.picture.addedOn', { day: dayText(locale, item.createdAt) }),
+          ].join(' '),
+          back: { href: listPath(library.view), label: t('panel.tab.pictures') },
+          place: at < 0 ? undefined : { at: at + 1, total: items.length },
+          previous: beside(-1),
+          next: beside(1),
+        }}
+      >
+        <Fragment slot="list">
+          <div class="in-chips">
+            <ChoiceChips name="view" legend={t('showcase.views')} options={chips} wrap />
+          </div>
+          <PictureGrid library={library} locale={locale} />
+        </Fragment>
+        {item.publishedAt === null && (
+          <div slot="tools" class="in-rare">
+            <button
+              type="button"
+              class="in-dots"
+              popovertarget={MENU_ID}
+              aria-label={t('panel.page.more')}
+            >
+              <Icon name="more" size={18} />
+            </button>
+            <div
+              class="pn-menu pk-options in-menu"
+              id={MENU_ID}
+              popover="auto"
+              aria-label={t('panel.page.more')}
+            >
+              <form method="post" action={action}>
+                <input type="hidden" name="expected" value={version} />
+                <button type="submit" class="pn-menu-row" name="action" value="gallery.delete">
+                  <span>{t('showcase.button.delete')}</span>
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+        {done !== undefined && <DoneLine slot="done" done={done} undo={undo} />}
+        <Lines url={url} locale={locale} refusal={post.refusal} said={false} />
+        <PictureRecord
+          open={open}
+          id={FORM_ID}
+          action={action}
+          values={post.values ?? pictureValues(item)}
+          faults={post.refusal?.kind === 'refused' ? post.refusal.fields : []}
+          locale={locale}
+        />
+        {item.publishedAt === null ? (
+          <Strip
+            slot="strip"
+            title={t(
+              item.asset.state === 'ready'
+                ? 'showcase.notOnSite'
+                : item.asset.state === 'failed'
+                  ? 'showcase.tile.failed'
+                  : 'showcase.tile.preparing',
+            )}
+          >
+            <Action slot="wait" form={FORM_ID} name="action" value="gallery.save">
+              {t('showcase.button.save')}
+            </Action>
+            {item.asset.state === 'ready' && (
+              <Action
+                slot="accept"
+                kind="primary"
+                form={FORM_ID}
+                name="action"
+                value="gallery.publish"
+              >
+                {t('showcase.button.publish')}
+              </Action>
+            )}
+          </Strip>
+        ) : (
+          <Strip
+            slot="strip"
+            title={t('showcase.onSiteSince', { day: dayText(locale, item.publishedAt) })}
+            action={action}
+            fields={[['expected', version]]}
+          >
+            <Action slot="wait" name="action" value="gallery.unpublish">
+              {t('showcase.button.takeOff')}
+            </Action>
+            <Action slot="accept" kind="primary" form={FORM_ID} name="action" value="gallery.save">
+              {t('showcase.button.save')}
+            </Action>
+          </Strip>
+        )}
+        {(post.asked === 'gallery.delete' || post.asked === 'gallery.unpublish') && (
+          <Question
+            slot="question"
+            title={t(
+              post.asked === 'gallery.delete' ? 'showcase.ask.delete' : 'showcase.ask.takeOff',
+            )}
+            lines={[
+              ...lostText(t, locale, open.uses),
+              ...(post.asked === 'gallery.delete' ? [t('showcase.ask.gone')] : []),
+            ]}
+            does={t(
+              post.asked === 'gallery.delete'
+                ? 'showcase.button.delete'
+                : 'showcase.button.takeOff',
+            )}
+            kind="danger"
+            back={self}
+            action={action}
+            fields={[
+              ['action', post.asked],
+              ['expected', version],
+            ]}
+            locale={locale}
+          />
+        )}
+      </Beside>
+    </div>
+  )}
+  {post.asked === 'pictures.publish' && (
+    <Question
+      title={numbered('showcase.ask.publish', many)}
+      lines={[t('showcase.ask.atOnce')]}
+      does={t('showcase.button.publishCount', { count: countText(locale, many) })}
+      action={withQuery(PICTURES_POST, url, own)}
+      fields={[['action', 'pictures.publish'], ...ticked.map((each) => ['item', each] as const)]}
+      locale={locale}
+    >
+      <div class="sc-agrees">
+        <Tick
+          id="pictures-consent"
+          name="consent"
+          value="yes"
+          required
+          label={t(many === 1 ? 'showcase.agreed.picture' : 'showcase.agreed.pictures')}
+          invalid={post.unasked === true}
+          describedby={post.unasked === true ? 'pictures-consent-fault' : undefined}
+        />
+        {post.unasked === true && (
+          <p class="se-fault" id="pictures-consent-fault">
+            {t('showcase.fault.consent')}
+          </p>
+        )}
+      </div>
+    </Question>
+  )}
+</Panel>

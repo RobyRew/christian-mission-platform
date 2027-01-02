@@ -1,0 +1,37 @@
+---
+/**
+ * An hour of the editor (docs/slices/P1-22.md, 3.8). The server writes it in the
+ * zone of the organisation, and ./hours.ts writes it again in the zone of whoever reads, where theirs is another. The
+ * whole of it, its zone named, is the element's title.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { fullText, ORGANISATION_ZONE, savedText, utcText, whenText } from '../staff/words.ts';
+
+interface Props {
+  at: Date;
+  /** After "Saved", the clock alone for today; "Today, 09:20" where it stands alone; "2 Dec, 09:20" in a sentence. */
+  shape?: 'saved' | 'when' | 'date';
+  locale: Locale;
+}
+
+const { at, shape = 'when', locale } = Astro.props;
+const t = translator(locale);
+const text = { saved: savedText, when: whenText, date: utcText }[shape](locale, at);
+---
+
+<time
+  datetime={at.toISOString()}
+  title={fullText(locale, at)}
+  data-hour={shape}
+  data-zone={ORGANISATION_ZONE}
+  data-today={t('panel.when.today')}
+  data-yesterday={t('panel.when.yesterday')}
+  set:text={text}
+/>
+
+<script>
+  import { ownHours } from './hours.ts';
+
+  ownHours(document);
+</script>

@@ -24,10 +24,11 @@ export function testimonialValues(testimonial: Testimonial): Values {
   };
 }
 
-export function galleryValues(item: GalleryItem): Values {
+export function pictureValues(item: GalleryItem): Values {
   return {
     ...wordsFields('alt', item.alt),
     ...wordsFields('caption', item.caption),
     season: item.season?.id ?? '',
+    consent: item.consentAt === null ? '' : 'yes',
   };
 }

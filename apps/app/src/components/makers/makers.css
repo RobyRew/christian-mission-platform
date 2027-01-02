@@ -31,6 +31,12 @@
   cursor: pointer;
 }
 
+/* A part that is edited at a place of its own is a link there. */
+a.mk-part-head {
+  color: inherit;
+  text-decoration: none;
+}
+
 .mk-part-lead {
   grid-area: lead;
   display: flex;
@@ -163,6 +169,7 @@ details[open] > .mk-part-head .mk-part-chevron {
 }
 
 @media (hover: hover) {
+  .mk-part > a.mk-part-head:hover,
   .mk-part:not(.mk-part--item) > details:not([open]) > .mk-part-head:hover {
     background: color-mix(in oklab, var(--ground-2) 45%, transparent);
   }

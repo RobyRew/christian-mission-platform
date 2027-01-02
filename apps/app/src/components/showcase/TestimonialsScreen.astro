@@ -1,0 +1,406 @@
+---
+/**
+ * The testimonials (docs/slices/P2-09.md, POR-08; docs/slices/P1-22.md, 3.8; docs/slices/P1-23.md, sections 4 and 9), a
+ * view of the place Website: the list, and beside it the open one with its words first and the strip that answers it.
+ * It is the one drawing of a testimonial, whatever address it is drawn for: its own, the one its forms post to when a
+ * post is refused or asks a question, and the one of a new testimonial. ./told.ts reads it.
+ *
+ * - Nothing is open: how many wait, with the first of them one press away. None opens by itself, since to read one is
+ *   recorded and nobody asked for it.
+ * - "Publish" is there once nothing is missing. Until then the strip names the first thing that is, and its button puts
+ *   that right: nothing reaches the site without a consent, without English, or with the name of a village or a team.
+ * - After an answer the next one that waits opens, with the line that says what was done and takes it back.
+ * - Opened from Today (`?from=today`) it stands beside what waits there, and the frame stands at Today.
+ *
+ * Every form works without a script. The title of the document names the kind alone: a browser keeps titles in its
+ * history, where a name has no place.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { wordsIn } from '@platform/showcase/input';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { countText } from '../applications/words.ts';
+import { OFFICE_TODAY } from '../door/paths.ts';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Question from '../panel/Question.astro';
+import Strip from '../panel/Strip.astro';
+import { withQuery } from '../staff/paths.ts';
+import WaitingList from '../today/WaitingList.astro';
+import Lines from './Lines.astro';
+import { recordsGuardian } from './load.ts';
+import NewTestimonial from './NewTestimonial.astro';
+import {
+  NEW_TESTIMONIAL_ID,
+  testimonialPath,
+  testimonialPost,
+  TESTIMONIALS_PATH,
+} from './paths.ts';
+import TestimonialForm from './TestimonialForm.astro';
+import TestimonialList from './TestimonialList.astro';
+import TestimonialMenu from './TestimonialMenu.astro';
+import TestimonialRecord from './TestimonialRecord.astro';
+import { keptOf, type Lack, lackOf, type ToldPost, type ToldRead } from './told.ts';
+import { testimonialValues } from './values.ts';
+import { dayText, doneText } from './words.ts';
+import '../applications/people.css';
+import '../inbox/messages.css';
+import '../staff/editor.css';
+import '../today/office.css';
+import './showcase.css';
+
+interface Props {
+  read: ToldRead;
+  post?: ToldPost | undefined;
+  actor: Actor;
+  locale: Locale;
+}
+
+const { read, post = {}, actor, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const { told } = read;
+const open = told?.open;
+const today = told?.today;
+const drawn = post.refusal === undefined && post.asked === undefined;
+
+const adding =
+  post.action === 'testimonial.add' ||
+  (open === undefined && drawn && url.searchParams.get('add') === '1');
+const changing =
+  open !== undefined &&
+  open.status !== 'withdrawn' &&
+  (post.action === 'testimonial.save' || (drawn && url.searchParams.get('change') === '1'));
+
+const kept = keptOf(url);
+const self = open === undefined ? '' : withQuery(testimonialPath(open.id), url, kept);
+const change =
+  open === undefined ? '' : withQuery(testimonialPath(open.id), url, { ...kept, change: '1' });
+const action = open === undefined ? '' : withQuery(testimonialPost(open.id), url, kept);
+const version = String(open?.version ?? '');
+
+/** The place of the open one in the list beside it, and the ones before and after it. */
+const rows = told?.rows ?? [];
+const at = rows.findIndex((row) => row.id === open?.id);
+const beside = (offset: number): string | undefined => {
+  const row = at < 0 ? undefined : rows[at + offset];
+  return row === undefined ? undefined : withQuery(testimonialPath(row.id), url);
+};
+const listPath = withQuery(
+  TESTIMONIALS_PATH,
+  url,
+  told === undefined || told.status === 'pending' ? {} : { status: told.status },
+);
+const back =
+  today === undefined
+    ? { href: listPath, label: t('panel.page.testimonials') }
+    : { href: today.href, label: t('panel.page.overview') };
+
+const waiting = told?.counts.pending ?? 0;
+const first = told?.status === 'pending' ? rows[0] : undefined;
+
+/** What was done, as the address says it: a decision only while it still stands, with the way back. */
+const doing = url.searchParams.get('done');
+const { decided } = told ?? {};
+const DECIDED = {
+  'testimonial.publish': { status: 'published', undo: 'testimonial.unpublish' },
+  'testimonial.decline': { status: 'declined', undo: 'testimonial.reopen' },
+} as const;
+const decision =
+  doing === 'testimonial.publish' || doing === 'testimonial.decline' ? DECIDED[doing] : undefined;
+const stands =
+  decision !== undefined && decided?.status === decision.status
+    ? { ...decided, undo: decision.undo }
+    : undefined;
+const done =
+  !drawn || (decision !== undefined && stands === undefined) ? undefined : doneText(t, doing);
+
+const about =
+  open === undefined
+    ? ''
+    : [
+        ...(open.season === null ? [] : [`${wordsIn(open.season.name, locale).text}.`]),
+        t(open.fromAuthor ? 'showcase.sentOn' : 'showcase.addedOn', {
+          day: dayText(locale, open.createdAt),
+        }),
+      ].join(' ');
+
+const lack = open?.status === 'pending' ? lackOf(open) : undefined;
+const LACKS: Readonly<Record<Lack, string>> = {
+  names: t('showcase.lack.names'),
+  english: t('showcase.lack.english'),
+  season: t('showcase.lack.season'),
+  failed: t('showcase.lack.failed'),
+  consent: t('showcase.consent.none'),
+  preparing: t('showcase.lack.preparing'),
+};
+const title = read.refusal === undefined ? t('panel.place.website') : t('error.server.title');
+const FORM_ID = 'testimonial-form';
+const CONSENT_ID = 'testimonial-consent';
+---
+
+<Panel
+  title={title}
+  documentTitle={t(open === undefined ? 'panel.page.testimonials' : 'panel.page.testimonial')}
+  locale={locale}
+  place={today === undefined ? TESTIMONIALS_PATH : OFFICE_TODAY}
+>
+  {today === undefined && told !== undefined && (
+    <a
+      slot="actions"
+      class="se-button pk-button ap-soft"
+      href={`${withQuery(TESTIMONIALS_PATH, url, { add: '1' })}#${NEW_TESTIMONIAL_ID}`}
+    >
+      <Icon name="plus" size={18} />
+      <span>{t('showcase.button.add')}</span>
+    </a>
+  )}
+  {told === undefined ? (
+    read.missing ? (
+      <Empty title={t('showcase.missing.title')} text={t('showcase.missing.text')} icon="heart">
+        <Action href={withQuery(TESTIMONIALS_PATH, url)}>{t('showcase.button.back')}</Action>
+      </Empty>
+    ) : (
+      <Empty title={t('error.server.text')} icon="alert" />
+    )
+  ) : (
+    <div class="in-beside sc-beside">
+      <Beside
+        listName={t(today === undefined ? 'panel.page.testimonials' : 'panel.today.waiting')}
+        sheetName={t('showcase.status.pending')}
+        record={
+          adding
+            ? { name: t('showcase.new.title'), back }
+            : open === undefined
+              ? undefined
+              : {
+                  name: open.name,
+                  about,
+                  back,
+                  place: at < 0 ? undefined : { at: at + 1, total: rows.length },
+                  previous: beside(-1),
+                  next: beside(1),
+                }
+        }
+      >
+        <Fragment slot="list">
+          {today === undefined ? (
+            <TestimonialList told={told} locale={locale} />
+          ) : today.kinds === undefined ? (
+            <p class="of-failed">{t('panel.today.unread')}</p>
+          ) : (
+            <WaitingList
+              kinds={today.kinds}
+              label={t('panel.today.waiting')}
+              locale={locale}
+              current={`today-${open?.id ?? ''}`}
+              compact
+            />
+          )}
+        </Fragment>
+
+        {open !== undefined && !changing && !adding && (
+          <Fragment slot="tools">
+            {open.status !== 'withdrawn' && (
+              <Action icon="pencil" href={change}>
+                {t('showcase.button.change')}
+              </Action>
+            )}
+            <TestimonialMenu testimonial={open} action={action} locale={locale} />
+          </Fragment>
+        )}
+
+        {done !== undefined && (
+          <DoneLine
+            slot="done"
+            done={done}
+            then={
+              stands !== undefined && open === undefined && waiting === 0
+                ? t('showcase.nothingElse')
+                : undefined
+            }
+            undo={
+              stands === undefined
+                ? undefined
+                : {
+                    action: withQuery(testimonialPost(stands.id), url, kept),
+                    fields: [
+                      ['action', stands.undo],
+                      ['expected', String(stands.version)],
+                    ],
+                  }
+            }
+          />
+        )}
+
+        {adding ? (
+          <NewTestimonial
+            id={NEW_TESTIMONIAL_ID}
+            post={post}
+            seasons={told.seasons}
+            guardian={recordsGuardian(actor)}
+            locale={locale}
+          />
+        ) : open === undefined ? (
+          <div class="in-none">
+            <span class="in-none-icon">
+              <Icon name={waiting > 0 ? 'heart' : 'check'} size={28} />
+            </span>
+            <p class="in-none-title">
+              {waiting > 0
+                ? t(plural(locale, 'showcase.waiting', waiting), {
+                    count: countText(locale, waiting),
+                  })
+                : t('showcase.empty.pending')}
+            </p>
+            {waiting > 0 && (
+              <Action
+                kind="primary"
+                href={
+                  first === undefined
+                    ? withQuery(TESTIMONIALS_PATH, url)
+                    : withQuery(testimonialPath(first.id), url)
+                }
+              >
+                {t(first === undefined ? 'showcase.button.seeThem' : 'showcase.button.openFirst')}
+              </Action>
+            )}
+          </div>
+        ) : (
+          <div class="se-page sc-record">
+            <Lines url={url} locale={locale} refusal={post.refusal} said={false} />
+            {changing ? (
+              <form method="post" action={action} id={FORM_ID} class="sc-form">
+                <input type="hidden" name="action" value="testimonial.save" />
+                <input type="hidden" name="expected" value={version} />
+                <TestimonialForm
+                  id="edit"
+                  values={post.values ?? testimonialValues(open)}
+                  seasons={told.seasons}
+                  locale={locale}
+                  faults={post.refusal?.kind === 'refused' ? post.refusal.fields : []}
+                  locked={open.status === 'published'}
+                />
+              </form>
+            ) : (
+              <TestimonialRecord
+                testimonial={open}
+                action={action}
+                consentForm={CONSENT_ID}
+                guardian={recordsGuardian(actor)}
+                post={post}
+                locale={locale}
+              />
+            )}
+          </div>
+        )}
+
+        {adding && (
+          <Strip slot="strip" title={t('showcase.new.title')} spoken>
+            <Action slot="wait" href={listPath}>
+              {t('panel.question.no')}
+            </Action>
+            <Action slot="accept" kind="primary" form={NEW_TESTIMONIAL_ID}>
+              {t('showcase.button.addIt')}
+            </Action>
+          </Strip>
+        )}
+        {changing && (
+          <Strip slot="strip" title={t('showcase.button.change')} spoken>
+            <Action slot="wait" href={self}>
+              {t('panel.question.no')}
+            </Action>
+            <Action slot="accept" kind="primary" form={FORM_ID}>
+              {t('showcase.button.save')}
+            </Action>
+          </Strip>
+        )}
+        {open !== undefined && !changing && !adding && open.status === 'pending' && (
+          <Strip
+            slot="strip"
+            title={
+              lack === undefined
+                ? t('showcase.waitingSince', { day: dayText(locale, open.createdAt) })
+                : LACKS[lack]
+            }
+            action={action}
+            fields={[['expected', version]]}
+          >
+            <Action slot="refuse" kind="danger" name="action" value="testimonial.decline">
+              {t('showcase.button.decline')}
+            </Action>
+            {lack === undefined ? (
+              <Action slot="accept" kind="primary" name="action" value="testimonial.publish">
+                {t('showcase.button.publish')}
+              </Action>
+            ) : lack === 'consent' ? (
+              <Action slot="accept" kind="primary" form={CONSENT_ID}>
+                {t('showcase.button.recordConsent')}
+              </Action>
+            ) : lack === 'names' || lack === 'english' || lack === 'season' ? (
+              <Action
+                slot="accept"
+                kind="primary"
+                href={`${change}#${lack === 'season' ? 'edit-season' : 'edit-quote-en'}`}
+              >
+                {t(`showcase.mend.${lack}`)}
+              </Action>
+            ) : undefined}
+          </Strip>
+        )}
+        {open !== undefined && !changing && !adding && open.status === 'published' && (
+          <Strip
+            slot="strip"
+            title={
+              open.publishedAt === null
+                ? t('showcase.view.published')
+                : t('showcase.onSiteSince', { day: dayText(locale, open.publishedAt) })
+            }
+            action={action}
+            fields={[['expected', version]]}
+          >
+            <Action slot="wait" name="action" value="testimonial.unpublish">
+              {t('showcase.button.takeOff')}
+            </Action>
+          </Strip>
+        )}
+        {open !== undefined && !changing && !adding && open.status === 'declined' && (
+          <Strip
+            slot="strip"
+            title={t('showcase.declined')}
+            action={action}
+            fields={[['expected', version]]}
+          >
+            <Action slot="wait" name="action" value="testimonial.reopen">
+              {t('showcase.button.reopen')}
+            </Action>
+          </Strip>
+        )}
+        {open !== undefined && !adding && open.status === 'withdrawn' && (
+          <Strip slot="strip" title={t('showcase.withdrawnBy')} />
+        )}
+
+        {open !== undefined && post.asked === 'testimonial.delete' && (
+          <Question
+            slot="question"
+            title={t('showcase.ask.testimonial', { name: open.name })}
+            lines={[t('showcase.ask.gone')]}
+            does={t('showcase.button.delete')}
+            kind="danger"
+            back={self}
+            action={action}
+            fields={[
+              ['action', 'testimonial.delete'],
+              ['expected', version],
+            ]}
+            locale={locale}
+          />
+        )}
+      </Beside>
+    </div>
+  )}
+</Panel>

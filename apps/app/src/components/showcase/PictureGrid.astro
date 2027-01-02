@@ -1,0 +1,99 @@
+---
+/**
+ * The pictures of a view (docs/slices/P1-22.md, 3.8, repair 32): each at 4 to 3 over what it shows, which leads to its
+ * record. One without its words says so, and so does one that is still being prepared or could not be read. Where they
+ * can go on the site (`picks`), one that is ready and has its words has a box at its corner; the bar under the list
+ * says how many are ticked and publishes them (../panel/PickBar.astro).
+ *
+ * The name is the link and the picture beside it is not read: what it shows is the name.
+ */
+import type { GalleryItem } from '@platform/showcase/gallery';
+import { wordsIn } from '@platform/showcase/input';
+import { type Locale, translator } from '@platform/i18n';
+import Tick from '@platform/ui/components/Tick.astro';
+
+import { withQuery } from '../staff/paths.ts';
+import { canPublish, type Library } from './library.ts';
+import { pictureImagePath, picturePath } from './paths.ts';
+
+interface Props {
+  library: Library;
+  locale: Locale;
+  /** The id of the form the boxes post with; without it there are none. */
+  picks?: string | undefined;
+  ticked?: readonly string[] | undefined;
+}
+
+const { library, locale, picks, ticked = [] } = Astro.props;
+const { items, view, open } = library;
+const t = translator(locale);
+const url = Astro.url;
+const at = (item: GalleryItem): string =>
+  withQuery(picturePath(item.id), url, view === 'accounts' ? { view } : {});
+/** What a box posts: the picture at the version it was drawn with. */
+const valueOf = (item: GalleryItem): string => `${item.id}:${String(item.version)}`;
+/** A box stays ticked though the picture was changed since, by the question's own way back. */
+const before = new Set(ticked.map((each) => each.split(':')[0]));
+---
+
+<ul class:list={['sc-grid', open !== undefined && 'sc-grid--beside']} role="list">
+  {items.map((item) => {
+    const shows = item.alt === null ? undefined : wordsIn(item.alt, locale);
+    const { state } = item.asset;
+    const boxed = picks !== undefined && canPublish(item);
+    return (
+      <li
+        class="sc-tile"
+        data-pick-row={boxed ? true : undefined}
+        data-preparing={
+          state === 'ready' || state === 'failed' ? undefined : pictureImagePath(item.id)
+        }
+      >
+        <a href={at(item)} aria-current={item.id === open?.item.id ? 'page' : undefined}>
+          {state === 'ready' ? (
+            <img
+              class="sc-picture"
+              src={pictureImagePath(item.id)}
+              alt=""
+              width="320"
+              height="240"
+              loading="lazy"
+            />
+          ) : (
+            <span class="sc-picture sc-picture--none" />
+          )}
+          <span
+            class:list={['sc-name', (shows === undefined || state === 'failed') && 'sc-warn']}
+            lang={state === 'ready' ? shows?.lang : undefined}
+            data-name
+            data-then={shows?.text ?? t('showcase.tile.noWords')}
+            data-lacks={shows === undefined ? true : undefined}
+          >
+            {state === 'failed'
+              ? t('showcase.tile.failed')
+              : state !== 'ready'
+                ? t('showcase.tile.preparing')
+                : (shows?.text ?? t('showcase.tile.noWords'))}
+          </span>
+        </a>
+        {boxed && (
+          <Tick
+            id={`pick-${item.id}`}
+            name="item"
+            value={valueOf(item)}
+            form={picks}
+            checked={before.has(item.id)}
+            label={t('showcase.tile.choose', { picture: shows?.text ?? '' })}
+            labelHidden
+          />
+        )}
+      </li>
+    );
+  })}
+</ul>
+
+<script>
+  import { startPreparing } from './adding.ts';
+
+  startPreparing(document);
+</script>

@@ -1,407 +1,379 @@
 ---
 /**
- * The fields of a block, or of one item of a list in it, as ./fields.ts describes them (docs/slices/
- * P1-04.md, ruling 37): a text in three languages with a marker for each missing Romanian or Spanish text,
- * a rich text with its syntax named under it, a picture with its state and upload, a link, an action, a
- * tone, a figure, when a step happens, a person's button, and a list with its items, each a closed row that
- * says its first words and opens its fields (../makers/Part.astro). A list draws one empty item more while it
- * has room, its last row, filled in to add an item, and in each stored item the buttons that move it and take
- * it out (../makers/Arrange.astro). A closed row says which languages its item lacks. An item's fields are
- * drawn by this component again.
+ * The fields of a part, or of one item of a list in it, as ./fields.ts describes them (docs/slices/P1-04.md, ruling 37),
+ * in the one language that is written (./shown.ts): texts, pictures, links, figures, when a step happens, a person's
+ * button, and lists. An item of a list is a closed row called by its own words, which opens its fields; the first one is
+ * open. In English the last row adds one more, and each item has the buttons that move it and take it out
+ * (../makers/Arrange.astro). An item's fields are drawn by this component again.
  */
-import { BUTTON_LABEL_MAX, HREF_MAX } from '@platform/content/limits';
 import { type MissingTranslation, RULE_TONES } from '@platform/content/blocks';
+import { BUTTON_LABEL_MAX, HREF_MAX } from '@platform/content/limits';
+import { type Locale, plural, translator } from '@platform/i18n';
 import type { MediaAsset } from '@platform/media/assets';
-import { type Locale, translator } from '@platform/i18n';
 
 import Arrange from '../makers/Arrange.astro';
 import Part from '../makers/Part.astro';
-import Badge from '../panel/Badge.astro';
 import Field from '../staff/Field.astro';
-import Translated from '../staff/Translated.astro';
-import { faultText, languageLabel, textIn } from '../staff/words.ts';
+import { faultText } from '../staff/words.ts';
 
+import ContactField from './ContactField.astro';
 import { controlId, type FieldSpec, pathOf } from './fields.ts';
-import { itemsOf, slotsOf, type Values } from './form.ts';
+import type { Values } from './form.ts';
 import type { ContactRoute } from './load.ts';
 import PictureField from './PictureField.astro';
-import ContactField from './ContactField.astro';
+import { heldItems } from './shown.ts';
 import WhenField from './WhenField.astro';
-import { fieldLabel, firstWords, writtenOf } from './words.ts';
+import { fieldLabel, firstWords } from './words.ts';
+import Words from './Words.astro';
 
 interface Props {
   specs: readonly FieldSpec[];
-  /** The path of the object that holds these fields: empty for the block itself. */
+  /** The path of the object that holds these fields: empty for the part itself. */
   parent: string;
-  /** The key of the block. */
+  /** The key of the part. */
   block: string;
-  /** The stored object that holds these fields, or nothing for an item not yet stored. */
-  stored: unknown;
   values: Values;
   faults: ReadonlyMap<string, string>;
   assets: ReadonlyMap<string, MediaAsset>;
   /** The subjects of the contact form a person's button may choose. */
   routes: readonly ContactRoute[];
   locale: Locale;
-  /** The id of the upload form of the picture field at a path; none for an item not yet stored. */
+  /** The language that is written, and the controls it draws (./shown.ts). */
+  text: Locale;
+  shown: ReadonlySet<string>;
+  /** The id of the upload form of the picture field at a path; none for an item the page does not hold yet. */
   uploadForm: (path: string) => string | undefined;
-  /** The texts of the block that lack a translation, and whether the page was asked to show the first. */
+  /** The texts of the part that lack a translation. */
   untranslated: readonly MissingTranslation[];
-  seeksMissing: boolean;
+  /** The item that is drawn open, by its path, when a link came for one. */
+  opens: string | undefined;
 }
 
 const {
   specs,
   parent,
   block,
-  stored,
   values,
   faults,
   assets,
   routes,
   locale,
+  text,
+  shown,
   uploadForm,
   untranslated,
-  seeksMissing,
+  opens,
 } = Astro.props;
 const t = translator(locale);
-
-function childOf(value: unknown, name: string): unknown {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)[name]
-    : undefined;
-}
-
-/** The hint of a text: its limit, and whether English is needed to publish it. */
-function textHint(spec: Extract<FieldSpec, { kind: 'text' }>): string {
-  const lines = [t('content.hint.limit', { max: String(spec.max) })];
-  if (!spec.optional) lines.push(t('content.hint.required'));
-  if (spec.rich) lines.unshift(t('content.hint.richText'));
-  return lines.join(' ');
-}
+const english = text === 'en';
 
 /** Whether a field of the item at `path` was refused: its row is then drawn open. */
-function faultWithin(path: string): boolean {
-  return [...faults.keys()].some((field) => field === path || field.startsWith(`${path}.`));
-}
+const faultWithin = (path: string): boolean =>
+  [...faults.keys()].some((field) => field === path || field.startsWith(`${path}.`));
 
-/** The languages the item at `path` lacks a text in. */
-function lackingAt(path: string): ('ro' | 'es')[] {
-  return (['ro', 'es'] as const).filter((language) =>
-    untranslated.some((text) => text.locale === language && text.field.startsWith(`${path}.`)),
-  );
-}
+/** How many texts of the item at `path` are missing in the language that is written. */
+const lackingAt = (path: string): number =>
+  untranslated.filter((each) => each.locale === text && each.field.startsWith(`${path}.`)).length;
 
 /** Whether something is typed in the item at `path`, beside the choices a form is drawn with. */
-function typedWithin(path: string): boolean {
-  return Object.entries(values).some(
+const typedWithin = (path: string): boolean =>
+  Object.entries(values).some(
     ([field, value]) =>
       /\.(?:en|ro|es)$/u.test(field) && field.startsWith(`${path}.`) && value !== '',
   );
-}
 
-/** What an item says first, in the reader's language or as it is written once for all: its closed row's words. */
-function itemWords(fields: readonly FieldSpec[], item: unknown): string {
+/** Whether anything of the item at `path` is drawn in this language. */
+const drawnWithin = (path: string): boolean =>
+  [...shown].some((field) => field.startsWith(`${path}.`));
+
+/** What an item says first, in the language that is written or else in English: its row is called by it. */
+function itemWords(fields: readonly FieldSpec[], path: string): string {
   for (const field of fields) {
-    const kept = childOf(item, field.name);
-    const text = writtenOf(kept);
+    const own = pathOf(path, field.name);
     const words =
-      text === undefined ? (typeof kept === 'string' ? kept : '') : textIn(text, locale);
-    if ((field.kind === 'text' || field.kind === 'plain') && words !== '') return firstWords(words);
+      field.kind === 'plain'
+        ? (values[own] ?? '')
+        : field.kind === 'text'
+          ? (values[`${own}.${text}`] ?? '').trim() || (values[`${own}.en`] ?? '')
+          : '';
+    const hour = field.kind === 'text' && field.hour ? (values[pathOf(own, 'hour')] ?? '') : '';
+    if (words.trim() !== '') return firstWords(`${hour} ${words}`);
   }
   return '';
 }
 
-/** The asset a stored picture names, by its id in lower case. */
-function assetOf(value: unknown): MediaAsset | undefined {
-  const asset = childOf(value, 'asset');
-  return typeof asset === 'string' ? assets.get(asset.toLowerCase()) : undefined;
-}
+/** What an hour and the space after it take of a text that begins with one. */
+const HOUR_MAX = '10:00 '.length;
+
+/** What a rich text is written with, which its field does not show. */
+const richHint = t('content.hint.richText');
+/** How long a field is: the words it takes, in lines of the column. */
+const rowsOf = (spec: Extract<FieldSpec, { kind: 'text' }>): number | undefined =>
+  spec.rich ? 14 : spec.multiline ? 5 : spec.oneLine || spec.max > 80 ? 3 : undefined;
 ---
 
 {specs.map((spec) => {
   const path = pathOf(parent, spec.name);
   const id = controlId(block, path);
-  const kept = childOf(stored, spec.name);
   const fault = faults.get(path);
+  const label = fieldLabel(t, spec.label);
+  const common = { values, faults, locale, text };
   switch (spec.kind) {
-    case 'text':
-      return (
-        <Translated
+    case 'text': {
+      if (!shown.has(`${path}.${text}`)) return null;
+      const hour = pathOf(path, 'hour');
+      const words = (
+        <Words
+          {...common}
           id={id}
           name={path}
-          legend={fieldLabel(t, spec.label)}
-          values={values}
-          faults={faults}
-          locale={locale}
-          prefix="content"
-          max={spec.max}
-          multiline={spec.multiline || spec.oneLine}
-          stacked={spec.rich}
-          hint={textHint(spec)}
+          label={spec.optional ? t('website.optional', { field: label }) : label}
+          max={spec.hour ? spec.max - HOUR_MAX : spec.max}
+          rows={rowsOf(spec)}
+          hint={spec.rich ? richHint : undefined}
+          sought={opens === path}
         />
       );
+      if (!shown.has(hour)) return words;
+      return (
+        <div class="pe-moment">
+          <Field
+            id={`${id}-hour`}
+            name={hour}
+            label={t('content.field.hour')}
+            type="time"
+            value={values[hour] ?? ''}
+            locale={locale}
+            prefix="content"
+            fault={faults.get(hour)}
+          />
+          {words}
+        </div>
+      );
+    }
     case 'plain':
-      return (
-        <Field
-          id={id}
-          name={path}
-          label={fieldLabel(t, spec.label)}
-          value={values[path] ?? ''}
-          locale={locale}
-          prefix="content"
-          fault={fault}
-          maxlength={spec.max}
-          hint={t('content.hint.plain', { max: String(spec.max) })}
-        />
-      );
     case 'number':
       return (
-        <Field
-          id={id}
-          name={path}
-          label={fieldLabel(t, spec.label)}
-          value={values[path] ?? ''}
-          locale={locale}
-          prefix="content"
-          fault={fault}
-          inputmode="numeric"
-          maxlength={10}
-          hint={t('content.hint.figure')}
-        />
+        english && (
+          <Field
+            id={id}
+            name={path}
+            label={label}
+            value={values[path] ?? ''}
+            locale={locale}
+            prefix="content"
+            fault={fault}
+            inputmode={spec.kind === 'number' ? 'numeric' : undefined}
+            maxlength={spec.kind === 'number' ? 10 : spec.max}
+          />
+        )
       );
     case 'tone':
       return (
-        <div class="se-field">
-          <label class="se-label" for={id}>
-            {fieldLabel(t, spec.label)}
-          </label>
-          <select
-            id={id}
-            name={path}
-            aria-describedby={fault === undefined ? undefined : `${id}-fault`}
-            aria-invalid={fault === undefined ? undefined : 'true'}
-          >
-            {RULE_TONES.map((tone) => (
-              <option value={tone} selected={(values[path] ?? 'do') === tone}>
-                {t(`content.tone.${tone}`)}
-              </option>
-            ))}
-          </select>
-          {fault !== undefined && (
-            <p id={`${id}-fault`} class="se-fault">
-              {faultText(t, 'content', fault)}
-            </p>
-          )}
-        </div>
+        english && (
+          <div class="se-field">
+            <label class="se-label" for={id}>
+              {label}
+            </label>
+            <select
+              id={id}
+              name={path}
+              aria-describedby={fault === undefined ? undefined : `${id}-fault`}
+              aria-invalid={fault === undefined ? undefined : 'true'}
+            >
+              {RULE_TONES.map((tone) => (
+                <option value={tone} selected={(values[path] ?? 'do') === tone}>
+                  {t(`content.tone.${tone}`)}
+                </option>
+              ))}
+            </select>
+            {fault !== undefined && (
+              <p id={`${id}-fault`} class="se-fault">
+                {faultText(t, 'content', fault)}
+              </p>
+            )}
+          </div>
+        )
       );
     case 'when':
       return (
         <WhenField
+          {...common}
           id={id}
           path={path}
-          label={fieldLabel(t, spec.label)}
-          values={values}
-          faults={faults}
-          locale={locale}
+          label={label}
+          shown={shown}
+          sought={opens === path}
         />
       );
     case 'contact':
       return (
-        <ContactField
-          id={id}
-          name={path}
-          label={fieldLabel(t, spec.label)}
-          value={values[path] ?? ''}
-          routes={routes}
-          locale={locale}
-          fault={fault}
-        />
+        english && (
+          <ContactField
+            id={id}
+            name={path}
+            label={label}
+            value={values[path] ?? ''}
+            routes={routes}
+            locale={locale}
+            fault={fault}
+          />
+        )
       );
     case 'picture':
       return (
         <PictureField
+          {...common}
           block={block}
           path={path}
-          label={fieldLabel(t, spec.label)}
-          stored={kept}
-          asset={assetOf(kept)}
-          values={values}
-          faults={faults}
-          locale={locale}
+          label={label}
+          asset={assets.get((values[pathOf(path, 'asset')] ?? '').toLowerCase())}
+          shown={shown}
           upload={uploadForm(path)}
+          sought={opens === pathOf(path, 'alt')}
         />
       );
     case 'link':
-      return (
-        <fieldset class="se-fieldset pe-group" id={id}>
-          <legend>{fieldLabel(t, spec.label)}</legend>
-          <p class="se-hint">{t('content.hint.link')}</p>
-          {fault !== undefined && <p class="se-fault">{faultText(t, 'content', fault)}</p>}
-          <Translated
-            id={`${id}-label`}
-            name={pathOf(path, 'label')}
-            legend={fieldLabel(t, 'label')}
-            values={values}
-            faults={faults}
-            locale={locale}
-            prefix="content"
-            max={BUTTON_LABEL_MAX}
-            hint={t('content.hint.limit', { max: String(BUTTON_LABEL_MAX) })}
-          />
-          <Field
-            id={`${id}-href`}
-            name={pathOf(path, 'href')}
-            label={t('content.field.href')}
-            value={values[pathOf(path, 'href')] ?? ''}
-            locale={locale}
-            prefix="content"
-            fault={faults.get(pathOf(path, 'href'))}
-            maxlength={HREF_MAX}
-            hint={t('content.hint.href')}
-          />
-        </fieldset>
-      );
     case 'action': {
-      const kindName = pathOf(path, 'kind');
-      const kindFault = faults.get(kindName);
-      const chosen = values[kindName] ?? 'apply';
+      const kind = pathOf(path, 'kind');
+      const href = pathOf(path, 'href');
+      const name = pathOf(path, 'label');
+      const kindFault = faults.get(kind);
+      const button = (
+        <Words
+          {...common}
+          id={`${id}-label`}
+          name={name}
+          label={english ? t('website.button.words') : label}
+          max={BUTTON_LABEL_MAX}
+          sought={opens === name}
+        />
+      );
+      if (!english) return shown.has(`${name}.${text}`) && button;
       return (
         <fieldset class="se-fieldset pe-group" id={id}>
-          <legend>{fieldLabel(t, spec.label)}</legend>
-          <div class="se-field">
-            <label class="se-label" for={`${id}-kind`}>
-              {t('content.field.actionKind')}
-            </label>
-            <select
-              id={`${id}-kind`}
-              name={kindName}
-              aria-describedby={kindFault === undefined ? undefined : `${id}-kind-fault`}
-              aria-invalid={kindFault === undefined ? undefined : 'true'}
-            >
-              <option value="apply" selected={chosen === 'apply'}>
-                {t('content.action.apply')}
-              </option>
-              <option value="donate" selected={chosen === 'donate'}>
-                {t('content.action.donate')}
-              </option>
-              <option value="link" selected={chosen === 'link'}>
-                {t('content.action.link')}
-              </option>
-            </select>
-            {kindFault !== undefined && (
-              <p id={`${id}-kind-fault`} class="se-fault">
-                {faultText(t, 'content', kindFault)}
-              </p>
-            )}
+          <legend>{label}</legend>
+          {fault !== undefined && <p class="se-fault">{faultText(t, 'content', fault)}</p>}
+          {spec.kind === 'action' && (
+            <div class="se-field">
+              <label class="se-label" for={`${id}-kind`}>
+                {t('content.field.actionKind')}
+              </label>
+              <select
+                id={`${id}-kind`}
+                name={kind}
+                aria-describedby={kindFault === undefined ? undefined : `${id}-kind-fault`}
+                aria-invalid={kindFault === undefined ? undefined : 'true'}
+              >
+                {(['apply', 'donate', 'link'] as const).map((each) => (
+                  <option value={each} selected={(values[kind] ?? 'apply') === each}>
+                    {t(`content.action.${each}`)}
+                  </option>
+                ))}
+              </select>
+              {kindFault !== undefined && (
+                <p id={`${id}-kind-fault`} class="se-fault">
+                  {faultText(t, 'content', kindFault)}
+                </p>
+              )}
+            </div>
+          )}
+          <div class:list={[spec.kind === 'action' && 'pe-linked']}>
+            {button}
+            <Field
+              id={`${id}-href`}
+              name={href}
+              label={t('content.field.href')}
+              value={values[href] ?? ''}
+              locale={locale}
+              prefix="content"
+              fault={faults.get(href)}
+              maxlength={HREF_MAX}
+              hint={t('content.hint.href')}
+            />
           </div>
-          <p class="se-hint">{t('content.hint.action')}</p>
-          <Translated
-            id={`${id}-label`}
-            name={pathOf(path, 'label')}
-            legend={fieldLabel(t, 'label')}
-            values={values}
-            faults={faults}
-            locale={locale}
-            prefix="content"
-            max={BUTTON_LABEL_MAX}
-            hint={t('content.hint.limit', { max: String(BUTTON_LABEL_MAX) })}
-          />
-          <Field
-            id={`${id}-href`}
-            name={pathOf(path, 'href')}
-            label={t('content.field.href')}
-            value={values[pathOf(path, 'href')] ?? ''}
-            locale={locale}
-            prefix="content"
-            fault={faults.get(pathOf(path, 'href'))}
-            maxlength={HREF_MAX}
-            hint={t('content.hint.href')}
-          />
         </fieldset>
       );
     }
     case 'list': {
-      const items = itemsOf(kept);
-      const slots = slotsOf(spec, items);
+      const held = heldItems(values, path);
+      const paths = Array.from({ length: held }, (_, index) => pathOf(path, String(index)));
+      const drawn = english ? paths : paths.filter(drawnWithin);
+      const adds = english && held < spec.count.max ? pathOf(path, String(held)) : undefined;
+      const sought = opens !== undefined && paths.some((own) => opens.startsWith(`${own}.`));
+      if (drawn.length === 0 && adds === undefined) return null;
+      const within = {
+        specs: spec.fields,
+        block,
+        values,
+        faults,
+        assets,
+        routes,
+        locale,
+        text,
+        shown,
+        uploadForm,
+        untranslated,
+        opens,
+      };
       return (
-        <fieldset
-          class="se-fieldset pe-list"
-          id={id}
-          aria-describedby={`${id}-hint${fault === undefined ? '' : ` ${id}-fault`}`}
-        >
-          <legend>{fieldLabel(t, spec.label)}</legend>
-          <p id={`${id}-hint`} class="se-hint">
-            {t('content.hint.count', { min: String(spec.count.min), max: String(spec.count.max) })}
-          </p>
+        <div class="pe-list" id={id} role="group" aria-label={label}>
           {fault !== undefined && (
             <p id={`${id}-fault`} class="se-fault">
               {faultText(t, 'content', fault)}
             </p>
           )}
-          <div class="mk-items">
-            {Array.from({ length: slots }, (_, index) => {
-              const itemPath = pathOf(path, String(index));
-              const itemId = controlId(block, itemPath);
-              const isStored = index < items.length;
-              const lacking = isStored ? lackingAt(itemPath) : [];
-              const itemName = t(`content.item.${spec.item}`, { number: String(index + 1) });
-              return (
-                <Part
-                  id={itemId}
-                  level={3}
-                  title={isStored ? itemName : t('content.item.new', { item: itemName })}
-                  value={isStored ? itemWords(spec.fields, items[index]) : undefined}
-                  adds={!isStored}
-                  open={
-                    faultWithin(itemPath) ||
-                    (seeksMissing && untranslated[0]?.field.startsWith(`${itemPath}.`) === true) ||
-                    (!isStored && (items.length === 0 || typedWithin(itemPath)))
-                  }
-                >
-                  <Fragment slot="state">
-                    {lacking.length > 0 && (
-                      <Badge tone="warn">
-                        {t('panel.translations.missing', {
-                          languages: lacking
-                            .map((language) => languageLabel(t, 'content', language))
-                            .join(', '),
-                        })}
-                      </Badge>
-                    )}
-                  </Fragment>
-                  {!isStored && <p class="se-hint">{t('content.hint.newItem')}</p>}
-                  <Astro.self
-                    specs={spec.fields}
-                    parent={itemPath}
-                    block={block}
-                    stored={items[index]}
-                    values={values}
-                    faults={faults}
-                    assets={assets}
-                    routes={routes}
-                    locale={locale}
-                    uploadForm={uploadForm}
-                    untranslated={untranslated}
-                    seeksMissing={seeksMissing}
-                  />
-                  {isStored && (
-                    <Arrange
-                      path={itemPath}
-                      first={index === 0}
-                      last={index === items.length - 1}
-                      labels={{
-                        up: t('content.item.up', { item: itemName }),
-                        down: t('content.item.down', { item: itemName }),
-                        remove: t('content.item.remove', { item: itemName }),
-                      }}
-                    />
+          {drawn.map((own, place) => {
+            const index = paths.indexOf(own);
+            const number = t(`content.item.${spec.item}`, { number: String(index + 1) });
+            const name = itemWords(spec.fields, own) || number;
+            const lacking = lackingAt(own);
+            return (
+              <Part
+                id={controlId(block, own)}
+                level={3}
+                title={name}
+                open={
+                  faultWithin(own) ||
+                  (sought ? opens.startsWith(`${own}.`) : place === 0 && spec.item !== 'rule')
+                }
+              >
+                <Fragment slot="state">
+                  {lacking > 0 && (
+                    <span class="pe-lacks">
+                      {t(plural(locale, 'website.lacks', lacking), { count: String(lacking) })}
+                    </span>
                   )}
-                </Part>
-              );
-            })}
-          </div>
-        </fieldset>
+                </Fragment>
+                <Astro.self {...within} parent={own} />
+                {english && (
+                  <Arrange
+                    path={own}
+                    first={index === 0}
+                    last={index === held - 1}
+                    labels={{
+                      up: t('content.item.up', { item: name }),
+                      down: t('content.item.down', { item: name }),
+                      remove: t('content.item.remove', { item: name }),
+                    }}
+                  />
+                )}
+              </Part>
+            );
+          })}
+          {adds !== undefined && (
+            <Part
+              id={controlId(block, adds)}
+              level={3}
+              title={t(`website.add.${spec.item}`)}
+              adds
+              class="pe-adds"
+              open={held === 0 || faultWithin(adds) || typedWithin(adds)}
+            >
+              <Astro.self {...within} parent={adds} />
+            </Part>
+          )}
+        </div>
       );
     }
   }

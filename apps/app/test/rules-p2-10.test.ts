@@ -4,28 +4,51 @@
 import { actorOf, PERSONAS, PLACES, TARGET_A } from '@platform/core/access/harness';
 import { describe, expect, test } from 'vitest';
 
-import { momentOf } from '../src/components/page-editor/actions.ts';
+import { momentIn, momentValue, zoneOf } from '../src/components/page-editor/moment.ts';
 import { cloneInputOf } from '../src/components/season-editor/clone.ts';
 import { FieldFaults } from '../src/components/staff/form.ts';
+import { ORGANISATION_ZONE } from '../src/components/staff/words.ts';
 import { guard, type Loaders } from '../src/guard.ts';
 import { sees } from '../src/panel/nav.ts';
 import { ROUTES } from '../src/routes.ts';
 
-describe('momentOf', () => {
-  test('reads a posted datetime-local as UTC', () => {
-    const at = momentOf('2031-06-15T09:30');
-    expect(at?.toISOString()).toBe('2031-06-15T09:30:00.000Z');
+describe('the day and the hour a page goes out', () => {
+  const at = (text: string, zone = 'UTC'): string | undefined =>
+    momentIn(text, zone)?.toISOString();
+
+  test('a posted datetime-local is read in the zone it was typed in, summer and winter', () => {
+    expect(at('2031-06-15T09:30')).toBe('2031-06-15T09:30:00.000Z');
+    expect(at('2031-06-15T09:30', 'Europe/Bucharest')).toBe('2031-06-15T06:30:00.000Z');
+    expect(at('2031-01-15T09:30', 'Europe/Bucharest')).toBe('2031-01-15T07:30:00.000Z');
+    expect(at('2031-06-15T09:30', 'America/New_York')).toBe('2031-06-15T13:30:00.000Z');
   });
 
-  test('refuses a day the calendar lacks and an hour 24, and reads the day before them', () => {
-    expect(momentOf('2031-04-31T10:00')).toBeNull();
-    expect(momentOf('2031-02-29T10:00')).toBeNull();
-    expect(momentOf('2031-06-15T24:00')).toBeNull();
-    expect(momentOf('2031-06-15')).toBeNull();
-    // The controls: the last day of April, a leap day and the last hour of a day.
-    expect(momentOf('2031-04-30T10:00')?.toISOString()).toBe('2031-04-30T10:00:00.000Z');
-    expect(momentOf('2032-02-29T10:00')?.toISOString()).toBe('2032-02-29T10:00:00.000Z');
-    expect(momentOf('2031-06-15T23:59')?.toISOString()).toBe('2031-06-15T23:59:00.000Z');
+  test('a day the calendar lacks, an hour 24 and the hour the clocks pass over are refused, and the ones beside them read', () => {
+    for (const text of ['2031-04-31T10:00', '2031-02-29T10:00', '2031-06-15T24:00', '2031-06-15']) {
+      expect(momentIn(text, 'UTC'), text).toBeNull();
+      expect(momentIn(text, 'Europe/Bucharest'), text).toBeNull();
+    }
+    // The clocks of Bucharest go from 03:00 to 04:00 on the last Sunday of March.
+    expect(momentIn('2031-03-30T03:30', 'Europe/Bucharest')).toBeNull();
+    // The controls: the last day of April, a leap day, the last hour of a day and the hour after the clocks moved.
+    expect(at('2031-04-30T10:00')).toBe('2031-04-30T10:00:00.000Z');
+    expect(at('2032-02-29T10:00')).toBe('2032-02-29T10:00:00.000Z');
+    expect(at('2031-06-15T23:59')).toBe('2031-06-15T23:59:00.000Z');
+    expect(at('2031-03-30T04:30', 'Europe/Bucharest')).toBe('2031-03-30T01:30:00.000Z');
+  });
+
+  test('what the control shows is read back as the same instant', () => {
+    const instant = new Date('2031-10-26T05:15:00.000Z');
+    for (const zone of ['UTC', 'Europe/Bucharest', 'Asia/Kolkata', 'Pacific/Auckland']) {
+      expect(at(momentValue(instant, zone), zone), zone).toBe(instant.toISOString());
+    }
+  });
+
+  test('without a zone, or with words that are none, the hour is the organisation’s', () => {
+    for (const text of [null, '', 'Nowhere/At all', 'x'.repeat(65)]) {
+      expect(zoneOf(text), String(text)).toBe(ORGANISATION_ZONE);
+    }
+    expect(zoneOf('Europe/Madrid')).toBe('Europe/Madrid');
   });
 });
 

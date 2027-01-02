@@ -86,8 +86,9 @@ async function photograph(published = true): Promise<string> {
   if (!published) return id;
   await withClient(urls.app, (client) => publishAsset({ client, stores, id }));
   await rows(
-    `insert into gallery_item (asset_id, alt, published_at) values ($1, '{"en":"A field"}'::jsonb, now())`,
-    [id],
+    `insert into gallery_item (asset_id, alt, consent_recorded_at, consent_recorded_by, published_at)
+     values ($1, '{"en":"A field"}'::jsonb, now(), $2, now())`,
+    [id, world.staff],
   );
   return id;
 }
@@ -227,7 +228,7 @@ describe('the part on the page of the season', () => {
     expect(markup).toContain(`${page(ours)}/pictures/file/${name}`);
     expect(markup).toContain('Example Valley');
     // A Coordinator may not open the gallery: no link leads there.
-    expect(markup).not.toContain('href="/admin/gallery');
+    expect(markup).not.toContain('href="/website/pictures');
     expect(reads).toEqual([{ subject: 'season_photo', filter: { season: ours.id }, row_count: 2 }]);
   });
 });
@@ -413,7 +414,7 @@ describe('who reaches it', () => {
   test('an Editor, who has the gallery and not the seasons, is refused at each address', async () => {
     const asset = await photograph();
     const name = await drawn(ours.id);
-    expect((await editor.get('/admin/gallery')).status).toBe(200);
+    expect((await editor.get('/website/pictures')).status).toBe(200);
     const { reads } = await recorded(async () => {
       for (const path of ['', '/pictures/photo/' + asset, '/pictures/file/' + name]) {
         expect((await editor.get(`${page(ours)}${path}`)).status, path).toBe(403);

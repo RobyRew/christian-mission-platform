@@ -34,11 +34,6 @@ const log = createLogger({ service: 'app' });
 /** The id of the moment's control, which the refusal's summary leads to. */
 export const SCHEDULE_AT_ID = 'schedule-at';
 
-/** The value a `datetime-local` control shows for `at`, in UTC, to the minute. */
-export function momentValue(at: Date): string {
-  return at.toISOString().slice(0, 16);
-}
-
 /** Schedules the draft of `key` at `at`, against `expected`, as `actor`. */
 export async function scheduleDraft(
   pool: pg.Pool,

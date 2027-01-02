@@ -2,6 +2,9 @@
  * Acceptance tests 32, 33 and 36 of docs/slices/P1-04.md (part 2; rulings 28 to 32 and 36, and 45 to 48 of
  * the review of part 2): the page editor
  * of `app` over HTTP against the built service, on a migrated and seeded database of the file's own.
+ * docs/slices/P1-23.md, section 4, moved it to `/website/<key>`, where one part is open at a time and what is open
+ * stands in the address; its forms post to `/admin/pages/<key>` as before. The page in its frame, what is saved as it is
+ * typed and the opening of Home are of docs/slices/P1-22.md, 3.8.
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -402,7 +405,7 @@ function controlsOf(markup: string): Control[] {
 
 /** The page's own part, without the frame, whose forms change the language and sign out. */
 function ownPartOf(markup: string): string {
-  return /<div class="pn-page">([\s\S]*)<\/main>/i.exec(markup)?.[1] ?? '';
+  return /<div class="pn-page"[^>]*>([\s\S]*)<\/main>/i.exec(markup)?.[1] ?? '';
 }
 
 /** Every form of a page, with its controls. */
@@ -635,10 +638,32 @@ function post(
   });
 }
 
-/** The editor of a page. */
-function editor(key: string): string {
+/** The pages, in the place Website. */
+const LIST = '/website';
+
+/** The address the forms of a page post to; a read of it leads on to the editor. */
+function postsTo(key: string): string {
   return `/admin/pages/${key}`;
 }
+
+/** What is open in the editor, as its address says it: a part, a language, the versions, a question. */
+type Open = Readonly<Record<string, string>>;
+
+/** The editor of a page, with what is open in it. */
+function editor(key: string, open: Open = {}): string {
+  const query = new URLSearchParams(open).toString();
+  return `${LIST}/${key}${query === '' ? '' : `?${query}`}`;
+}
+
+/** The fields of one part. */
+const part = (block: string): Open => ({ part: block });
+
+/** Where the editor draws the form of an act that is no part's own. */
+const DRAWN_AT: Readonly<Record<string, Open>> = {
+  publish: { show: 'publish' },
+  discard: { show: 'discard' },
+  restore: { show: 'versions', version: '1' },
+};
 
 interface Submitted {
   answer: Answer;
@@ -649,21 +674,22 @@ interface Submitted {
 }
 
 /**
- * Reads the editor of `key` as Ana, takes the form that posts `action` (the one `where` picks), and posts
- * it with `changes` as a browser would.
+ * Reads the editor of `key` as Ana with `open` open, takes the form that posts `action` (the one `where` picks), and
+ * posts it with `changes` as a browser would.
  */
 async function submit(
   key: string,
   action: string,
   changes: Record<string, string | null> = {},
+  open: Open = DRAWN_AT[action] ?? {},
   where?: (form: Form) => boolean,
-  press?: string,
 ): Promise<Submitted> {
-  const drawn = await view(ana, editor(key));
-  expect(drawn.status, `the read of ${editor(key)} before the post`).toBe(200);
+  const address = editor(key, open);
+  const drawn = await view(ana, address);
+  expect(drawn.status, `the read of ${address} before the post`).toBe(200);
   const form = formFor(drawn.body, action, where);
-  const body = bodyOf(form, changes, press);
-  const answer = await post(ana, targetOf(form, editor(key)), body);
+  const body = bodyOf(form, changes);
+  const answer = await post(ana, targetOf(form, address), body);
   return { answer, form, body };
 }
 
@@ -716,11 +742,11 @@ async function draftBlocks(key: string): Promise<StoredBlock[]> {
   return draft.blocks as StoredBlock[];
 }
 
-/** Opens a draft of a page by its form, as Ana, when it has none; returns the draft. */
+/** Opens a draft of a page as Ana, when it has none; returns the draft. A page is opened by its first change. */
 async function opened(key: string): Promise<Row> {
   const existing = await draftOf(key);
   if (existing !== null) return existing;
-  const { answer } = await submit(key, 'open');
+  const answer = await post(ana, postsTo(key), 'action=open');
   expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
   const draft = await draftOf(key);
   if (draft === null) throw new Error(`Opening ${key} left no draft`);
@@ -770,20 +796,6 @@ function firstEnglish(form: Form): string {
   return name;
 }
 
-/**
- * Picks the form of the history that restores revision `number`: the one with a control other than
- * `action`, `expected` and `confirm` whose value is that number.
- */
-function restoring(number: number): (form: Form) => boolean {
-  return (form) =>
-    form.controls.some(
-      (control) =>
-        control.tag !== 'button' &&
-        !['action', 'expected', 'confirm'].includes(control.attributes.get('name') ?? '') &&
-        control.value === String(number),
-    );
-}
-
 /** The keys of the stored blocks, in their order. */
 function keysOf(blocks: readonly StoredBlock[]): unknown[] {
   return blocks.map((block) => block.key);
@@ -803,14 +815,20 @@ function valueAt(block: StoredBlock | undefined, path: string): unknown {
 // 32. The guard of the editor's routes, end to end
 // ---------------------------------------------------------------------------------------------------------
 
-/** Every route of ruling 30 with a method it takes, as a request of this file makes it. */
-const ROUTES_OF_30: readonly { method: 'GET' | 'POST'; path: string }[] = [
+/** Every route of the editor with a method it takes, as a request of this file makes it. */
+const ROUTES: readonly { method: 'GET' | 'POST'; path: string }[] = [
+  { method: 'GET', path: LIST },
+  { method: 'GET', path: editor('terms') },
+  { method: 'GET', path: `${postsTo('terms')}/canvas` },
   { method: 'GET', path: '/admin/pages' },
-  { method: 'GET', path: '/admin/pages/terms' },
-  { method: 'POST', path: '/admin/pages/terms' },
-  { method: 'POST', path: '/admin/pages/terms/upload' },
-  { method: 'GET', path: '/admin/pages/terms/preview?revision=1&lang=en' },
-  { method: 'GET', path: '/admin/pages/terms/history' },
+  { method: 'GET', path: postsTo('terms') },
+  { method: 'POST', path: postsTo('terms') },
+  { method: 'POST', path: `${postsTo('terms')}/save` },
+  { method: 'POST', path: `${postsTo('terms')}/upload` },
+  { method: 'GET', path: `${postsTo('home')}/opening` },
+  { method: 'POST', path: `${postsTo('home')}/opening` },
+  { method: 'GET', path: `${postsTo('terms')}/preview?revision=1&lang=en` },
+  { method: 'GET', path: `${postsTo('terms')}/history` },
   {
     method: 'GET',
     path: '/admin/pages/files/5eed0099-0000-4000-8000-000000000001/640.webp',
@@ -818,12 +836,12 @@ const ROUTES_OF_30: readonly { method: 'GET' | 'POST'; path: string }[] = [
 ];
 
 describe('32. every route of the editor is content.manage for the organisation', () => {
-  test('32. a System Admin with a second factor reads the list, the editor, the history and the preview', async () => {
+  test('32. a System Admin with a second factor reads the list, the editor, the versions and the page in its frame', async () => {
     for (const path of [
-      '/admin/pages',
+      LIST,
       editor('terms'),
-      `${editor('terms')}/history`,
-      `${editor('terms')}/preview?revision=1&lang=en`,
+      editor('terms', { show: 'versions' }),
+      `${postsTo('terms')}/canvas`,
     ]) {
       const answer = await view(ana, path);
       expect(answer.status, `GET ${path}: ${answer.body.slice(0, 300)}`).toBe(200);
@@ -832,8 +850,27 @@ describe('32. every route of the editor is content.manage for the organisation',
     }
   });
 
+  test('P1-23. the addresses of before lead on in one step, to what they showed', async () => {
+    const led: [string, string][] = [
+      ['/admin/pages', LIST],
+      [postsTo('terms'), editor('terms')],
+      [`${postsTo('terms')}/history`, editor('terms', { show: 'versions' })],
+      [
+        `${postsTo('terms')}/preview?revision=1&lang=ro`,
+        editor('terms', { text: 'ro', show: 'versions', version: '1' }),
+      ],
+      [`${postsTo('home')}/opening`, editor('home', { part: 'opening' })],
+    ];
+    for (const [from, to] of led) {
+      const answer = await view(ana, from);
+      expect(answer.status, from).toBe(303);
+      expect(headerOf(answer, 'location'), from).toBe(to);
+      expect((await view(ana, to)).status, to).toBe(200);
+    }
+  });
+
   test('32. a Coordinator of one season is refused every route with 403 forbidden, and nothing is opened', async () => {
-    for (const { method, path } of ROUTES_OF_30) {
+    for (const { method, path } of ROUTES) {
       const answer =
         method === 'GET'
           ? await view(sam, path)
@@ -845,19 +882,104 @@ describe('32. every route of the editor is content.manage for the organisation',
   });
 
   test('32. a visitor is sent to the card of the door from a page, and refused a post with 401', async () => {
-    const read = await send(app, { path: '/admin/pages' });
+    const read = await send(app, { path: LIST });
     expect([302, 303]).toContain(read.status);
     const door = new URL(headerOf(read, 'location'), app.origin);
     expect(door.pathname).toBe('/');
-    expect(door.searchParams.get('returnTo')).toBe('/admin/pages');
-    const write = await send(app, {
-      method: 'POST',
-      path: editor('terms'),
-      headers: { origin: app.origin, 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'action=open',
-    });
-    expect(write.status).toBe(401);
+    expect(door.searchParams.get('returnTo')).toBe(LIST);
+    // The page in the frame is no page one signs in on the way to.
+    expect((await send(app, { path: `${postsTo('terms')}/canvas` })).status).toBe(401);
+    for (const path of [postsTo('terms'), `${postsTo('terms')}/save`]) {
+      const write = await send(app, {
+        method: 'POST',
+        path,
+        headers: { origin: app.origin, 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'action=open',
+      });
+      expect(write.status, path).toBe(401);
+    }
     expect(await draftOf('terms')).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// P1-23. The page in the editor's own frame
+// ---------------------------------------------------------------------------------------------------------
+
+/** The sources a directive of the answer's policy names; `undefined` when it has none. */
+function allowed(answer: Answer, directive: string): string | undefined {
+  const found = headerOf(answer, 'content-security-policy')
+    .split(';')
+    .map((each) => each.trim())
+    .find((each) => each.startsWith(`${directive} `));
+  return found?.slice(directive.length + 1);
+}
+
+describe('P1-23. one page may stand in a frame, of this service alone', () => {
+  const CANVAS = `${postsTo('about')}/canvas`;
+
+  test('the page in the frame is framed by this service, posts no form and frames nothing', async () => {
+    const answer = await view(ana, CANVAS);
+    expect(answer.status).toBe(200);
+    expect(allowed(answer, 'frame-ancestors')).toBe("'self'");
+    expect(allowed(answer, 'form-action')).toBe("'none'");
+    expect(allowed(answer, 'frame-src')).toBe("'none'");
+    expect(headerOf(answer, 'x-frame-options')).toBe('');
+    expect(formsOf(answer.body)).toEqual([]);
+  });
+
+  test('what answers in its place is framed by nobody', async () => {
+    const refused = [
+      await view(sam, CANVAS),
+      await send(app, { path: CANVAS }),
+      await view(ana, `${CANVAS}?version=999`),
+      await view(ana, `${CANVAS}?version=first`),
+      await view(ana, `${postsTo('nothing')}/canvas`),
+    ];
+    expect(refused.map((answer) => answer.status)).toEqual([403, 401, 404, 404, 404]);
+    for (const answer of refused) expect(allowed(answer, 'frame-ancestors')).toBe("'none'");
+  });
+
+  test('the editor shows this service in a frame, and no other page does; each of them is framed by nobody', async () => {
+    for (const path of [LIST, editor('about')]) {
+      const answer = await view(ana, path);
+      expect(allowed(answer, 'frame-src')?.split(' '), path).toContain("'self'");
+      expect(allowed(answer, 'frame-ancestors'), path).toBe("'none'");
+    }
+    for (const path of ['/calendar', '/website/visits', '/website/pictures']) {
+      const answer = await view(ana, path);
+      expect(answer.status, path).toBe(200);
+      expect(allowed(answer, 'frame-src')?.split(' ') ?? [], path).not.toContain("'self'");
+      expect(allowed(answer, 'frame-ancestors'), path).toBe("'none'");
+    }
+  });
+
+  test('it has the words of the draft, in the language that is written in, and a version those it had', async () => {
+    await opened('about');
+    const { answer } = await submit(
+      'about',
+      'save',
+      { 'body.en': 'Example words of the draft in its frame.' },
+      part('bseedtext01'),
+    );
+    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    const draft = textOf((await view(ana, CANVAS)).body);
+    expect(draft).toContain('Example words of the draft in its frame.');
+    const version = textOf((await view(ana, `${CANVAS}?version=1`)).body);
+    expect(version).not.toContain('Example words of the draft in its frame.');
+    expect(htmlLanguage((await view(ana, `${CANVAS}?text=ro`)).body)).toBe('ro');
+    const discard = await submit('about', 'discard');
+    expect(discard.answer.status, roleText(discard.answer.body, 'alert')).toBe(303);
+  });
+
+  test('a page that is looked at counts as no visit', async () => {
+    await view(ana, CANVAS);
+    const counted = await withClient(
+      database.urls.admin,
+      async (client) =>
+        (await client.query<{ rows: string }>('select count(*) as rows from page_visit')).rows,
+    );
+    expect(counted).toEqual([{ rows: '0' }]);
   });
 });
 
@@ -867,15 +989,15 @@ describe('32. every route of the editor is content.manage for the organisation',
 
 describe('33. a post without a matching origin is refused by the guard', () => {
   test('33. a post to the editor without Origin or Referer is 403 origin and opens nothing', async () => {
-    const answer = await post(ana, editor('privacy'), 'action=open', { origin: null });
+    const answer = await post(ana, postsTo('privacy'), 'action=open', { origin: null });
     expect(answer.status).toBe(403);
     expect(JSON.parse(answer.body)).toEqual({ error: 'origin' });
     expect(await draftOf('privacy')).toBeNull();
   });
 
-  test('33. a post from another origin is 403 origin on the editor and on the upload', async () => {
+  test('33. a post from another origin is 403 origin on the editor, on the save of a part and on the upload', async () => {
     const foreign = 'https://elsewhere.example.org';
-    for (const path of [editor('privacy'), `${editor('privacy')}/upload`]) {
+    for (const path of ['', '/save', '/upload'].map((end) => `${postsTo('privacy')}${end}`)) {
       const answer = await post(ana, path, 'action=open', { origin: foreign });
       expect(answer.status, `POST ${path}`).toBe(403);
       expect(JSON.parse(answer.body), `POST ${path}`).toEqual({ error: 'origin' });
@@ -884,7 +1006,7 @@ describe('33. a post without a matching origin is refused by the guard', () => {
   });
 
   test('33. the same post with the matching origin passes the guard and opens the draft (positive control)', async () => {
-    const answer = await post(ana, editor('privacy'), 'action=open');
+    const answer = await post(ana, postsTo('privacy'), 'action=open');
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
     expect(await draftOf('privacy')).not.toBeNull();
   });
@@ -908,12 +1030,12 @@ async function expectSaveRefused(options: {
 }): Promise<void> {
   const { key, block, changes, control, fault } = options;
   const before = await draftOf(key);
-  const { answer } = await submit(key, 'save', changes, having(block));
+  const { answer } = await submit(key, 'save', changes, part(block));
   const what = `save ${block} with ${Object.keys(changes).join(', ')}`;
   expect(answer.status, `${what}: ${roleText(answer.body, 'alert')}`).toBe(422);
   expect(headerOf(answer, 'location'), what).toBe('');
   expect(textOf(answer.body), what).toContain(t('content.refused.invalid'));
-  const redrawn = formFor(answer.body, 'save', having(block));
+  const redrawn = formFor(answer.body, 'save');
   expectFault(answer.body, redrawn, control, fault);
   const posted = changes[control];
   if (posted !== undefined && controlOf(redrawn, control).tag !== 'select') {
@@ -1007,9 +1129,32 @@ describe('33. save checks each field of a block with its length, the field named
       'about',
       'save',
       { 'people.1.region.en': 'The north' },
-      having('bseedteam01'),
+      part('bseedteam01'),
     );
     expect(answer.status).toBe(303);
+  });
+
+  test('a page is not published, now or on a day, with the name of a village that joined the list since it was written', async () => {
+    const before = await draftOf('about');
+    const day = new Date(Date.now() + 7 * 24 * 3_600_000).toISOString().slice(0, 16);
+    await withClient(database.urls.admin, (client) =>
+      client.query(`insert into location (name) values ('The North')`),
+    );
+    try {
+      for (const more of [{}, { when: 'day', at: day, zone: 'UTC' }]) {
+        const { answer } = await submit('about', 'publish', more);
+        expect(answer.status).toBe(422);
+        expect(textOf(answer.body)).toContain(t('content.fault.village'));
+      }
+      expect(await draftOf('about')).toEqual(before);
+      expect((await revisionsOf('about')).filter((row) => row.status === 'published')).toHaveLength(
+        1,
+      );
+    } finally {
+      await withClient(database.urls.admin, (client) =>
+        client.query(`delete from location where name = 'The North'`),
+      );
+    }
   });
 
   test('33. a value out of its form is 422 with the fault format beside its field', async () => {
@@ -1028,7 +1173,7 @@ describe('33. save checks each field of a block with its length, the field named
       'home',
       'save',
       { 'headline.fr': 'Un exemple' },
-      having('bseedhero01'),
+      part('bseedhero01'),
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(422);
     expect(await draftOf('home')).toEqual(before);
@@ -1040,7 +1185,7 @@ describe('33. save checks each field of a block with its length, the field named
         'home',
         'save',
         { 'headline.en': value },
-        having('bseedhero01'),
+        part('bseedhero01'),
       );
       expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
       const blocks = await draftBlocks('home');
@@ -1060,7 +1205,7 @@ describe('33. save checks each field of a block with its length, the field named
       'body.es': atLimit('Palabras en español, también guardadas. '),
     };
     for (const value of Object.values(body)) expect(Array.from(value)).toHaveLength(RICH_TEXT_MAX);
-    const { answer, body: sent } = await submit('contact', 'save', body, having('bseedctext1'));
+    const { answer, body: sent } = await submit('contact', 'save', body, part('bseedctext1'));
     expect(sent.toString().length, 'the post is above 64 KiB').toBeGreaterThan(65_536);
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
     const block = (await draftBlocks('contact')).find((each) => each.key === 'bseedctext1');
@@ -1071,13 +1216,13 @@ describe('33. save checks each field of a block with its length, the field named
 
   test('47. a field posted twice is read by its first value, and the form is drawn again with the value refused', async () => {
     const before = await draftOf('home');
-    const drawn = await view(ana, editor('home'));
-    const form = formFor(drawn.body, 'save', having('bseedhero01'));
+    const drawn = await view(ana, editor('home', part('bseedhero01')));
+    const form = formFor(drawn.body, 'save');
     const body = bodyOf(form, { 'headline.en': 'Example <b>bold</b>' });
     body.append('headline.en', 'Example fine headline');
     const answer = await post(ana, targetOf(form, editor('home')), body);
     expect(answer.status, roleText(answer.body, 'alert')).toBe(422);
-    const redrawn = formFor(answer.body, 'save', having('bseedhero01'));
+    const redrawn = formFor(answer.body, 'save');
     expectFault(answer.body, redrawn, 'headline.en', 'content.fault.markup');
     expect(controlOf(redrawn, 'headline.en').value).toBe('Example <b>bold</b>');
     expect(await draftOf('home')).toEqual(before);
@@ -1086,7 +1231,26 @@ describe('33. save checks each field of a block with its length, the field named
 
 describe('33. the other actions check their input (422 out of form, 404 for what names nothing, 400 for no action)', () => {
   beforeAll(async () => {
-    await opened('home');
+    // Two parts that move themselves, which the seed's home page does not have: each has the button to the other.
+    const draft = await opened('home');
+    await withClient(database.urls.admin, async (client) => {
+      const text = (key: string): StoredBlock => ({
+        key,
+        type: 'rich_text',
+        body: { en: 'Example words of a part that moves.' },
+      });
+      await client.query(
+        'update page_revision set blocks = $1::jsonb, version = version + 1 where id = $2',
+        [
+          JSON.stringify([
+            ...(await draftBlocks('home')),
+            text('bseedmove01'),
+            text('bseedmove02'),
+          ]),
+          draft.id,
+        ],
+      );
+    });
   }, LONG_TIMEOUT);
 
   /** Posts the form of `action` on home with `changes` and expects `status`, with the draft unchanged. */
@@ -1094,10 +1258,10 @@ describe('33. the other actions check their input (422 out of form, 404 for what
     action: string,
     changes: Record<string, string | null>,
     status: number,
-    where?: (form: Form) => boolean,
+    open?: Open,
   ): Promise<Answer> {
     const before = await draftOf('home');
-    const { answer } = await submit('home', action, changes, where);
+    const { answer } = await submit('home', action, changes, open);
     const what = `${action} with ${JSON.stringify(changes)}`;
     expect(answer.status, `${what}: ${roleText(answer.body, 'alert')}`).toBe(status);
     expect(headerOf(answer, 'location'), what).toBe('');
@@ -1105,75 +1269,85 @@ describe('33. the other actions check their input (422 out of form, 404 for what
     return answer;
   }
 
-  test('33. add: a type that is not a block type is 422 with format beside the type', async () => {
-    const answer = await expectStatus('add', { type: 'countdown' }, 422, having('bseedfacts1'));
-    const redrawn = formFor(answer.body, 'add', having('bseedfacts1'));
-    expectFault(answer.body, redrawn, 'type', 'content.fault.format');
+  test('33. add: a type that is not a block type is 422, said where the types are chosen from', async () => {
+    const answer = await expectStatus('add', { type: 'countdown' }, 422);
+    expect(textOfId(answer.body, 'add-fault')).toBe(t('content.fault.format'));
+    expect(answer.body).toMatch(/<details\b[^>]*id="add"[^>]*\bopen\b/);
   });
 
   test('33. add: an after out of form is 422; one that names no block is 404', async () => {
+    await expectStatus('add', { type: 'rich_text', after: 'Not A Key' }, 422);
+    await expectStatus('add', { type: 'rich_text', after: 'bnoblock001' }, 404);
+  });
+
+  test('33. place and move: a side and a direction out of their form are 422', async () => {
+    await expectStatus('place', { side: 'above' }, 422, part('bseedmove01'));
     await expectStatus(
-      'add',
-      { type: 'rich_text', after: 'Not A Key' },
+      'place',
+      { action: 'move', beside: null, side: null, direction: 'sideways' },
       422,
-      having('bseedfacts1'),
-    );
-    await expectStatus(
-      'add',
-      { type: 'rich_text', after: 'bnoblock001' },
-      404,
-      having('bseedfacts1'),
+      part('bseedmove01'),
     );
   });
 
-  test('33. move: a direction that is neither up nor down is 422', async () => {
-    await expectStatus('move', { direction: 'sideways' }, 422, having('bseedfacts1'));
-  });
-
-  test('33. move and remove: a block out of form is 422; one that names no block is 404', async () => {
-    await expectStatus('move', { block: 'Not A Key' }, 422, having('bseedfacts1'));
-    await expectStatus('move', { block: 'bnoblock001' }, 404, having('bseedfacts1'));
-    await expectStatus('remove', { block: 'Not A Key' }, 422, having('bseedfacts1'));
-    await expectStatus('remove', { block: 'bnoblock001' }, 404, having('bseedfacts1'));
+  test('33. place and remove: a block out of form is 422; one that names no block is 404', async () => {
+    for (const name of ['block', 'beside']) {
+      await expectStatus('place', { [name]: 'Not A Key' }, 422, part('bseedmove01'));
+      await expectStatus('place', { [name]: 'bnoblock001' }, 404, part('bseedmove01'));
+    }
+    const sure = { confirm: 'yes' };
+    await expectStatus('remove', { ...sure, block: 'Not A Key' }, 422, part('bseedmove01'));
+    await expectStatus('remove', { ...sure, block: 'bnoblock001' }, 404, part('bseedmove01'));
   });
 
   test('33. save: a block that names no block is 404', async () => {
-    await expectStatus('save', { block: 'bnoblock001' }, 404, having('bseedhero01'));
+    await expectStatus('save', { block: 'bnoblock001' }, 404, part('bseedhero01'));
   });
 
   test('33, 46. a version that is no whole number is 409 stale and changes nothing', async () => {
     // Ruling 46: a text that is no version names no draft the editor drew, so it is `stale`, as in the
-    // season editor; ruling 32's "a value out of its form" does not cover `expected`.
+    // season editor; ruling 32's "a value out of its form" does not cover `expected`. A save that carries the mark
+    // of its part is held to that instead (docs/slices/P1-22.md, repair 31), so the mark is left out here.
     for (const expected of ['latest', '-1', '1.5', '']) {
-      const before = await draftOf('home');
-      const { answer } = await submit('home', 'save', { expected }, having('bseedhero01'));
-      expect(answer.status, `expected=${expected}`).toBe(409);
-      expect(textOf(answer.body), `expected=${expected}`).toContain(t('content.refused.stale'));
-      expect(headerOf(answer, 'location')).toBe('');
-      expect(await draftOf('home')).toEqual(before);
+      const saved = await expectStatus('save', { expected, base: null }, 409, part('bseedhero01'));
+      expect(textOf(saved.body), `expected=${expected}`).toContain(t('content.refused.stale'));
+      const published = await expectStatus('publish', { expected }, 409);
+      expect(textOf(published.body), `expected=${expected}`).toContain(t('content.refused.stale'));
     }
   });
 
   test('33. a post that names no action of the page is 400', async () => {
-    await expectStatus('save', { action: 'drop' }, 400, having('bseedhero01'));
-    await expectStatus('save', { action: null }, 400, having('bseedhero01'));
+    await expectStatus('save', { action: 'drop' }, 400, part('bseedhero01'));
+    await expectStatus('save', { action: null }, 400, part('bseedhero01'));
   });
 
-  test('33. every form of the editor but open carries expected, the version of the draft', async () => {
+  test('33. every form of the editor carries expected, the version of the draft, and none without one', async () => {
     const draft = await draftOf('home');
-    const drawn = await view(ana, editor('home'));
-    // The sheet that asks before typed text is left waits in a template (docs/slices/P1-22.md, repair 8): it is no form of
-    // the page, and its script answers it without a post.
-    const page = ownPartOf(drawn.body).replace(/<template data-leaving>[\s\S]*?<\/template>/, '');
-    const forms = formsOf(page);
-    expect(forms.length).toBeGreaterThan(0);
-    for (const form of forms) {
-      const name = form.action ?? form.attributes.get('action') ?? '';
-      expect(holds(form, 'expected'), name).toBe(true);
-      expect(controlOf(form, 'expected').value, name).toBe(String(draft?.version));
+    for (const [key, open, version] of [
+      ['home', {}, String(draft?.version)],
+      ['home', part('bseedmove01'), String(draft?.version)],
+      ['home', { show: 'publish' }, String(draft?.version)],
+      ['home', { show: 'discard' }, String(draft?.version)],
+      ['home', { show: 'versions', version: '1' }, String(draft?.version)],
+      ['rules', {}, ''],
+      ['rules', part('bseedrtext1'), ''],
+    ] as const) {
+      const address = editor(key, open);
+      const drawn = await view(ana, address);
+      // The sheet that asks before typed text is left waits in a template (docs/slices/P1-22.md, repair 8): it is no
+      // form of the page, and its script answers it without a post.
+      const page = ownPartOf(drawn.body).replace(
+        /<template data-leaving[^>]*>[\s\S]*?<\/template>/,
+        '',
+      );
+      const forms = formsOf(page).filter((form) => form.attributes.get('method') === 'post');
+      expect(forms.length, address).toBeGreaterThan(0);
+      for (const form of forms) {
+        const name = `${address} ${form.action ?? form.attributes.get('action') ?? ''}`;
+        expect(holds(form, 'expected'), name).toBe(true);
+        expect(controlOf(form, 'expected').value, name).toBe(version);
+      }
     }
-    const plain = await view(ana, editor('resources'));
-    expect(holds(formFor(plain.body, 'open'), 'expected')).toBe(false);
   });
 });
 
@@ -1182,80 +1356,227 @@ describe('33. the other actions check their input (422 out of form, 404 for what
 // ---------------------------------------------------------------------------------------------------------
 
 describe("33. expected that is not the draft's version is 409, the editor drawn with the newer draft", () => {
-  /**
-   * Each action with the form that posts it on the page about (the one `where` picks) and its changes.
-   * Discard and restore are posted with confirm=yes, the form a question draws.
-   */
-  const ACTIONS: [string, Record<string, string>, (form: Form) => boolean][] = [
-    ['save', { 'body.en': 'Example stale words of a save' }, having('bseedtext01')],
-    ['add', { type: 'rich_text' }, having('bseedtext01')],
-    ['move', {}, having('bseedtext01')],
-    ['remove', {}, having('bseedteam01')],
-    ['discard', { confirm: 'yes' }, () => true],
-    ['publish', {}, () => true],
+  /** Each act with where its form is drawn on the page about, and what is changed in it. */
+  const ACTIONS: [string, Record<string, string | null>, Open][] = [
+    // Without the mark of its part a save is held to the version, as every other act.
+    ['save', { 'body.en': 'Example stale words of a save', base: null }, part('bseedtext01')],
+    ['add', { type: 'rich_text' }, {}],
+    ['place', {}, part('bseedtext01')],
+    ['remove', { confirm: 'yes' }, part('bseedteam01')],
+    ['discard', {}, { show: 'discard' }],
+    ['publish', {}, { show: 'publish' }],
+    ['restore', { confirm: 'yes' }, { show: 'versions', version: '1' }],
   ];
 
   beforeAll(async () => {
     await opened('about');
   }, LONG_TIMEOUT);
 
-  for (const [action, changes, where] of ACTIONS) {
-    test(`33. ${action} with the version before someone else's save is 409 stale, and nothing of the post is kept`, async () => {
-      const drawn = await view(ana, editor('about'));
-      const form = formFor(drawn.body, action, where);
-      // Someone else saves the draft between the read and the post.
-      const other = await submit(
-        'about',
-        'save',
-        { 'body.en': `Example words saved by someone else before ${action}` },
-        having('bseedtext01'),
-      );
-      expect(other.answer.status, roleText(other.answer.body, 'alert')).toBe(303);
-      const before = await draftOf('about');
-      const answer = await post(ana, targetOf(form, editor('about')), bodyOf(form, changes));
+  /** Somebody else saves the text of the page between a read and a post. */
+  async function savedElsewhere(words: string): Promise<Row | null> {
+    const other = await submit('about', 'save', { 'body.en': words }, part('bseedtext01'));
+    expect(other.answer.status, roleText(other.answer.body, 'alert')).toBe(303);
+    return draftOf('about');
+  }
+
+  for (const [action, changes, open] of ACTIONS) {
+    test(`33. ${action} with the version before someone else's save is 409 stale, and nothing of the post is written`, async () => {
+      const address = editor('about', open);
+      const form = formFor((await view(ana, address)).body, action);
+      const words = `Example words saved by someone else before ${action}`;
+      const before = await savedElsewhere(words);
+      const answer = await post(ana, targetOf(form, address), bodyOf(form, changes));
       expect(answer.status, `${action}: ${roleText(answer.body, 'alert')}`).toBe(409);
       expect(headerOf(answer, 'location')).toBe('');
       expect(textOf(answer.body)).toContain(t('content.refused.stale'));
-      expect(answer.body).not.toContain('Example stale words');
-      expect(textOf(answer.body)).toContain(`Example words saved by someone else before ${action}`);
       expect(await draftOf('about')).toEqual(before);
       // The editor drawn again carries the version as it is now.
-      const redrawn = formFor(answer.body, 'save', having('bseedtext01'));
-      expect(controlOf(redrawn, 'expected').value).toBe(String(before?.version));
+      for (const redrawn of formsOf(ownPartOf(answer.body)).filter((each) =>
+        holds(each, 'expected'),
+      )) {
+        expect(controlOf(redrawn, 'expected').value).toBe(String(before?.version));
+      }
+      expect(textOf((await view(ana, editor('about', part('bseedtext01')))).body)).toContain(words);
     });
   }
 
-  test("33. restore with the version before someone else's save is 409 stale, and the draft is kept", async () => {
-    const history = await view(ana, `${editor('about')}/history`);
-    expect(history.status).toBe(200);
-    const form = formFor(history.body, 'restore', restoring(1));
-    const other = await submit(
-      'about',
-      'save',
-      { 'body.en': 'Example words saved by someone else before restore' },
-      having('bseedtext01'),
-    );
-    expect(other.answer.status).toBe(303);
-    const before = await draftOf('about');
+  test('P1-22, repair 31. what somebody else saved in another part is taken in by a save, and kept', async () => {
+    const address = editor('about', part('bseedteam01'));
+    const form = formFor((await view(ana, address)).body, 'save');
+    await savedElsewhere('Example words of another part, saved meanwhile');
     const answer = await post(
       ana,
-      targetOf(form, `${editor('about')}/history`),
-      bodyOf(form, { confirm: 'yes', expected: String((before?.version ?? 2) - 1) }),
+      targetOf(form, address),
+      bodyOf(form, { 'heading.en': 'Example people' }),
     );
-    expect(answer.status, roleText(answer.body, 'alert')).toBe(409);
-    expect(textOf(answer.body)).toContain(t('content.refused.stale'));
+    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    const blocks = await draftBlocks('about');
+    const of = (key: string) => blocks.find((block) => block.key === key);
+    expect(valueAt(of('bseedteam01'), 'heading.en')).toBe('Example people');
+    expect(valueAt(of('bseedtext01'), 'body.en')).toBe(
+      'Example words of another part, saved meanwhile',
+    );
+  });
+
+  test('P1-22, 3.8. the same part saved by two: 409, both are shown, and the one that is chosen stays', async () => {
+    const address = editor('about', part('bseedtext01'));
+    const form = formFor((await view(ana, address)).body, 'save');
+    const before = await savedElsewhere('Example words of theirs');
+    const mine = bodyOf(form, { 'body.en': 'Example words of mine' });
+    const answer = await post(ana, targetOf(form, address), mine);
+    expect(answer.status).toBe(409);
     expect(await draftOf('about')).toEqual(before);
+    const words = textOf(ownPartOf(answer.body));
+    for (const shown of [
+      t('website.clash.title'),
+      'Example words of mine',
+      'Example words of theirs',
+    ]) {
+      expect(words).toContain(shown);
+    }
+    const keep = formFor(answer.body, 'save', (each) => holds(each, 'keep'));
+    const kept = await post(ana, targetOf(keep, address), bodyOf(keep));
+    expect(kept.status, roleText(kept.body, 'alert')).toBe(303);
+    const text = (await draftBlocks('about')).find((block) => block.key === 'bseedtext01');
+    expect(valueAt(text, 'body.en')).toBe('Example words of mine');
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// P1-22, 3.8. What is saved as it is typed
+// ---------------------------------------------------------------------------------------------------------
+
+describe('P1-22, 3.8. a part is saved as it is typed, at an address of its own', () => {
+  const TEXT = part('bseedtext01');
+  const SAVE = `${postsTo('about')}/save`;
+
+  /** What the script sends: the form of the part as it is drawn, with what was typed. */
+  async function typed(
+    changes: Record<string, string | null>,
+  ): Promise<{ status: number; body: Record<string, unknown> }> {
+    const form = formFor((await view(ana, editor('about', TEXT))).body, 'save');
+    const answer = await post(ana, SAVE, bodyOf(form, changes));
+    expect(headerOf(answer, 'cache-control')).toContain('no-store');
+    return { status: answer.status, body: JSON.parse(answer.body) as Record<string, unknown> };
+  }
+
+  beforeAll(async () => {
+    await opened('about');
+  }, LONG_TIMEOUT);
+
+  test('it answers with the version and the mark of the next save, which then goes in as well', async () => {
+    const first = await typed({ 'body.en': 'Example words, typed once' });
+    expect(first.status).toBe(200);
+    const saved = first.body['saved'] as { expected: number; base: string; at: string };
+    const draft = await draftOf('about');
+    expect(saved.expected).toBe(draft?.version);
+    const second = await typed({
+      'body.en': 'Example words, typed twice',
+      expected: String(saved.expected),
+      base: saved.base,
+    });
+    expect(second.status).toBe(200);
+    const text = (await draftBlocks('about')).find((block) => block.key === 'bseedtext01');
+    expect(valueAt(text, 'body.en')).toBe('Example words, typed twice');
+  });
+
+  test('a clash, a fault and another act write nothing', async () => {
+    const before = await draftOf('about');
+    const clash = await typed({ 'body.en': 'Example words', base: 'A'.repeat(22) });
+    expect(clash).toEqual({ status: 409, body: { clash: true } });
+    const fault = await typed({ 'body.en': 'Example <b>bold</b>' });
+    expect(fault.status).toBe(422);
+    expect(fault.body['invalid']).toEqual([
+      expect.objectContaining({ text: t('content.fault.markup') }),
+    ]);
+    expect((await post(ana, SAVE, 'action=open')).status).toBe(400);
+    expect(await draftOf('about')).toEqual(before);
+  });
+
+  test('two saves of two parts at one moment both go in, as often as they meet', async () => {
+    const other = part('bseedteam01');
+    const formAt = async (at: typeof TEXT) =>
+      formFor((await view(ana, editor('about', at))).body, 'save');
+    for (const round of ['one', 'two', 'three', 'four', 'five', 'six']) {
+      const drawn = [
+        bodyOf(await formAt(TEXT), { 'body.en': `Example words, ${round}` }),
+        bodyOf(await formAt(other), { 'heading.en': `Example heading, ${round}` }),
+      ];
+      const answers = await Promise.all(drawn.map((form) => post(ana, SAVE, form)));
+      const statuses = answers.map((answer) => answer.status);
+      expect(statuses, round).toEqual([200, 200]);
+      const blocks = await draftBlocks('about');
+      const text = blocks.find((block) => block.key === 'bseedtext01');
+      const people = blocks.find((block) => block.key === 'bseedteam01');
+      expect(valueAt(text, 'body.en')).toBe(`Example words, ${round}`);
+      expect(valueAt(people, 'heading.en')).toBe(`Example heading, ${round}`);
+    }
+  });
+
+  test('a page that waits for its hour is not saved by a pause in typing, and keeps the hour', async () => {
+    const day = new Date(Date.now() + 7 * 24 * 3_600_000).toISOString().slice(0, 16);
+    const scheduled = await submit('about', 'publish', { when: 'day', at: day, zone: 'UTC' });
+    expect(scheduled.answer.status, roleText(scheduled.answer.body, 'alert')).toBe(303);
+    const before = await draftOf('about');
+    expect(await typed({ 'body.en': 'Example words, typed while it waits' })).toEqual({
+      status: 409,
+      body: { waits: true },
+    });
+    expect(await draftOf('about')).toEqual(before);
+    const drawn = await view(ana, editor('about', TEXT));
+    expect(textOf(drawn.body)).toContain(t('website.waits'));
+    // Its button saves, and the page then waits for no hour.
+    const saved = await submit('about', 'save', { 'body.en': 'Example words, saved' }, TEXT);
+    expect(saved.answer.status, roleText(saved.answer.body, 'alert')).toBe(303);
+    expect(textOf((await view(ana, editor('about', TEXT))).body)).not.toContain(t('website.waits'));
+  });
+});
+
+describe('P1-22, 3.8. the opening of Home is written for each state of the season', () => {
+  test('two people who save two states at one moment both have their words stored', async () => {
+    const save = async (state: string, headline: string): Promise<number> => {
+      const at = editor('home', { part: 'opening', state });
+      const form = formFor((await view(ana, at)).body, 'words.set');
+      return (await post(ana, targetOf(form, at), bodyOf(form, { 'headline.en': headline })))
+        .status;
+    };
+    for (const round of ['one', 'two', 'three', 'four']) {
+      const statuses = await Promise.all([
+        save('preparation', `Example team, ${round}`),
+        save('thanks', `Example thanks, ${round}`),
+      ]);
+      expect(statuses, round).toEqual([303, 303]);
+      const { rows } = await withClient(database.urls.admin, (client) =>
+        client.query<{ state: string; words: string }>(
+          `select t.state, t.headline->>'en' as words
+             from season_state_text t join season s on s.id = t.season_id
+            where s.featured and t.state in ('preparation', 'thanks')
+            order by t.state`,
+        ),
+      );
+      expect(rows.map((row) => row.words)).toEqual([
+        `Example team, ${round}`,
+        `Example thanks, ${round}`,
+      ]);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 32. The other refusals
+// ---------------------------------------------------------------------------------------------------------
 
 describe('32. the other refusals: no_draft and not_ready are 409, each saying which', () => {
   test('32. a save posted after the draft was discarded is 409 no_draft, and no draft is made', async () => {
     await opened('mission');
-    const drawn = await view(ana, editor('mission'));
-    const form = formFor(drawn.body, 'save', having('bseedmstep1'));
-    const discard = await submit('mission', 'discard', { confirm: 'yes' });
+    const drawn = await view(ana, editor('mission', part('bseedmstep1')));
+    const form = formFor(drawn.body, 'save');
+    const discard = await submit('mission', 'discard');
     expect(discard.answer.status, roleText(discard.answer.body, 'alert')).toBe(303);
     expect(await draftOf('mission')).toBeNull();
+    // Saved as it is typed, the script is told to post the form to the editor.
+    const typed = await post(ana, `${postsTo('mission')}/save`, bodyOf(form));
+    expect([typed.status, JSON.parse(typed.body)]).toEqual([409, { no_draft: true }]);
     const answer = await post(ana, targetOf(form, editor('mission')), bodyOf(form));
     expect(answer.status, roleText(answer.body, 'alert')).toBe(409);
     expect(textOf(answer.body)).toContain(t('content.refused.no_draft'));
@@ -1292,10 +1613,10 @@ describe('32. the other refusals: no_draft and not_ready are 409, each saying wh
     expect(answer.status, roleText(answer.body, 'alert')).toBe(409);
     const words = textOf(answer.body);
     expect(words).toContain(t('content.refused.not_ready'));
-    const named =
-      words.includes('bseedcteam1') ||
-      words.includes(t('content.block.heading', { type: t('content.type.people'), place: '2' }));
-    expect(named, 'the people block is named').toBe(true);
+    const people = (before?.blocks as StoredBlock[]).find((block) => block.key === 'bseedcteam1');
+    const heading = valueAt(people, 'heading.en');
+    const name = typeof heading === 'string' ? heading : t('content.type.people');
+    expect(roleText(answer.body, 'alert'), 'the people block is named').toContain(name);
     expect(await draftOf('contact')).toEqual(before);
     expect((await revisionsOf('contact')).filter((row) => row.status === 'published')).toHaveLength(
       1,
@@ -1318,32 +1639,58 @@ async function expectDone(answer: Answer, key: string, action: string): Promise<
   expect(location.searchParams.get('done'), action).toBe(action);
   const followed = await view(ana, `${location.pathname}${location.search}`);
   expect(followed.status, action).toBe(200);
-  expect(roleText(followed.body, 'status'), action).toContain(
-    t(`content.done.${action}` as MessageKey),
-  );
+  // A save is said by its hour, in the line of the title; every other act in a line of its own.
+  if (action === 'save') {
+    const stamp = /<p\b[^>]*data-stamp[^>]*>([\s\S]*?)<\/p>/.exec(followed.body)?.[1] ?? '';
+    expect(textOf(stamp)).toContain(t('website.saved'));
+  } else {
+    expect(roleText(followed.body, 'status'), action).toContain(
+      t(`content.done.${action}` as MessageKey),
+    );
+  }
   return location;
 }
 
 describe('33. after a change the answer is 303 to the editor with ?done, and each action makes its one change', () => {
   test('33. open: 303 with ?done=open, a draft holding the current blocks', async () => {
     expect(await draftOf('rules')).toBeNull();
-    const { answer } = await submit('rules', 'open');
+    const answer = await post(ana, postsTo('rules'), 'action=open');
     const location = await expectDone(answer, 'rules', 'open');
     expect([...location.searchParams.keys()].filter((name) => name !== 'left')).toEqual(['done']);
     expect(leftOf(location.href)).toEqual([]);
     const [published] = await revisionsOf('rules');
     expect(await draftBlocks('rules')).toEqual(published?.blocks);
+    const discard = await submit('rules', 'discard');
+    await expectDone(discard.answer, 'rules', 'discard');
   });
 
-  test('33. save: 303 with ?done=save; the one field changes, every other block is as it was', async () => {
+  test('P1-22, 3.8. save without a draft: whoever writes is asked nothing first, and the draft has the page with the one field changed', async () => {
+    expect(await draftOf('rules')).toBeNull();
+    const { answer } = await submit(
+      'rules',
+      'save',
+      { 'body.en': 'Example rules, the first words.' },
+      part('bseedrtext1'),
+    );
+    await expectDone(answer, 'rules', 'save');
+    const [published] = await revisionsOf('rules');
+    const before = published?.blocks as StoredBlock[];
+    const after = await draftBlocks('rules');
+    expect(keysOf(after)).toEqual(keysOf(before));
+    expect(valueAt(after[0], 'body.en')).toBe('Example rules, the first words.');
+    expect(after.slice(1)).toEqual(before.slice(1));
+  });
+
+  test('33. save: 303 with ?done=save, to the part that is open; the one field changes, every other block is as it was', async () => {
     const before = await draftBlocks('rules');
     const { answer } = await submit(
       'rules',
       'save',
       { 'body.en': 'Example rules, saved once.' },
-      having('bseedrtext1'),
+      part('bseedrtext1'),
     );
-    await expectDone(answer, 'rules', 'save');
+    const location = await expectDone(answer, 'rules', 'save');
+    expect(location.searchParams.get('part')).toBe('bseedrtext1');
     const after = await draftBlocks('rules');
     expect(keysOf(after)).toEqual(keysOf(before));
     expect(valueAt(after[0], 'body.en')).toBe('Example rules, saved once.');
@@ -1351,42 +1698,76 @@ describe('33. after a change the answer is 303 to the editor with ?done, and eac
     expect(after.slice(1)).toEqual(before.slice(1));
   });
 
-  test('33. add: 303 with ?done=add; a block of the type after the named one, under a new key, its fields empty', async () => {
+  test('33. add: 303 with ?done=add, to the new part; a block of the type after the last one, under a new key, its fields empty', async () => {
     const before = await draftBlocks('rules');
-    const { answer } = await submit('rules', 'add', { type: 'rich_text' }, having('bseedrtext1'));
-    await expectDone(answer, 'rules', 'add');
+    const { answer } = await submit('rules', 'add', { type: 'rich_text' });
+    const location = await expectDone(answer, 'rules', 'add');
     const after = await draftBlocks('rules');
     expect(after).toHaveLength(before.length + 1);
-    const added = after[1];
+    const added = after.at(-1);
     expect(added?.type).toBe('rich_text');
     expect(String(added?.key)).toMatch(/^b[a-z0-9]{10}$/);
+    expect(location.searchParams.get('part')).toBe(added?.key);
     expect(keysOf(before)).not.toContain(added?.key);
     expect(valueAt(added, 'body.en') ?? '').toBe('');
     expect(valueAt(added, 'body.ro')).toBeUndefined();
     expect(valueAt(added, 'body.es')).toBeUndefined();
-    expect([after[0], ...after.slice(2)]).toEqual(before);
+    expect(after.slice(0, -1)).toEqual(before);
   });
 
-  test('33. move: 303 with ?done=move; the block one place down, the others in their order', async () => {
+  test('33. place: 303 with ?done=move; the button of a part puts it after the next one', async () => {
     const before = await draftBlocks('rules');
-    const { answer } = await submit(
-      'rules',
-      'move',
-      {},
-      (form) => having('bseedrtext1')(form) && having('down')(form),
-    );
+    const { answer } = await submit('rules', 'place', {}, part('bseedrtext1'), having('after'));
     await expectDone(answer, 'rules', 'move');
     const after = await draftBlocks('rules');
     expect(keysOf(after)).toEqual([before[1]?.key, before[0]?.key, ...keysOf(before.slice(2))]);
   });
 
-  test('33. remove: 303 with ?done=remove; the block is gone, the others as they were', async () => {
+  test('P1-22, 3.8. place without a side: a part let go on another takes its place', async () => {
     const before = await draftBlocks('rules');
-    const added = before[0];
+    const last = String(before.at(-1)?.key);
+    const first = String(before[0]?.key);
+    const version = async (): Promise<string> => String((await draftOf('rules'))?.version);
+    const to = async (block: string, beside: string): Promise<Answer> =>
+      post(
+        ana,
+        postsTo('rules'),
+        new URLSearchParams({ action: 'place', expected: await version(), block, beside }),
+      );
+    await expectDone(await to(last, first), 'rules', 'move');
+    expect(keysOf(await draftBlocks('rules'))).toEqual([last, ...keysOf(before.slice(0, -1))]);
+    await expectDone(await to(last, String(before.at(-2)?.key)), 'rules', 'move');
+    expect(await draftBlocks('rules')).toEqual(before);
+  });
+
+  test('33. remove: it is asked about by its name; confirmed, 303 with ?done=remove, the block gone and the others as they were', async () => {
+    const before = await draftBlocks('rules');
+    const added = before.at(-1);
     if (typeof added?.key !== 'string') throw new Error('The added block has no key');
-    const { answer } = await submit('rules', 'remove', {}, having(added.key));
+    const { answer: asked } = await submit('rules', 'remove', {}, part(added.key));
+    expect(asked.status).toBe(200);
+    expect(textOf(asked.body)).toContain(
+      t('website.remove.title', { part: t('content.type.rich_text') }),
+    );
+    expect(await draftBlocks('rules')).toEqual(before);
+    const confirm = formFor(asked.body, 'remove', (form) => holds(form, 'confirm'));
+    const answer = await post(ana, targetOf(confirm, postsTo('rules')), bodyOf(confirm));
     await expectDone(answer, 'rules', 'remove');
-    expect(await draftBlocks('rules')).toEqual(before.slice(1));
+    expect(await draftBlocks('rules')).toEqual(before.slice(0, -1));
+  });
+
+  test('P1-22, 3.8. publish: it asks once, and the first post of it changes nothing', async () => {
+    const before = await draftOf('rules');
+    const answer = await post(
+      ana,
+      postsTo('rules'),
+      new URLSearchParams({ action: 'publish', expected: String(before?.version) }),
+    );
+    expect(answer.status).toBe(200);
+    expect(textOf(answer.body)).toContain(
+      t('website.publish.title', { page: t('content.page.rules') }),
+    );
+    expect(await draftOf('rules')).toEqual(before);
   });
 
   test('33. publish: 303 with ?done=publish; the draft becomes revision 2 and no draft is left', async () => {
@@ -1403,10 +1784,7 @@ describe('33. after a change the answer is 303 to the editor with ?done, and eac
   });
 
   test('33. restore without a draft asks nothing: 303 with ?done=restore, a draft holding revision 1', async () => {
-    const history = await view(ana, `${editor('rules')}/history`);
-    expect(history.status).toBe(200);
-    const form = formFor(history.body, 'restore', restoring(1));
-    const answer = await post(ana, targetOf(form, `${editor('rules')}/history`), bodyOf(form));
+    const { answer } = await submit('rules', 'restore');
     const location = await expectDone(answer, 'rules', 'restore');
     expect(leftOf(location.href)).toEqual([]);
     const [first] = await revisionsOf('rules');
@@ -1414,27 +1792,27 @@ describe('33. after a change the answer is 303 to the editor with ?done, and eac
   });
 
   test('33. discard, confirmed: 303 with ?done=discard, and no draft is left', async () => {
-    const { answer } = await submit('rules', 'discard', { confirm: 'yes' });
+    const { answer } = await submit('rules', 'discard');
     await expectDone(answer, 'rules', 'discard');
     expect(await draftOf('rules')).toBeNull();
   });
 
-  test('33. a page opened with ?lang keeps it in the redirect after a change', async () => {
-    await opened('rules');
-    const path = `${editor('rules')}?lang=es`;
-    const drawn = await view(ana, path);
-    expect(drawn.status).toBe(200);
-    const form = formFor(drawn.body, 'save', having('bseedrtext1'));
-    const answer = await post(
-      ana,
-      targetOf(form, path),
-      bodyOf(form, { 'body.en': 'Example rules, saved in Spanish.' }),
+  test('33. a page opened with ?lang keeps it in the redirect after a change, with the language that is written in', async () => {
+    const { answer } = await submit(
+      'rules',
+      'save',
+      { 'body.es': 'Ejemplo de normas, guardado.' },
+      { lang: 'es', text: 'es', ...part('bseedrtext1') },
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
     const location = new URL(headerOf(answer, 'location'), app.origin);
     expect(location.pathname).toBe(editor('rules'));
-    expect(location.searchParams.get('done')).toBe('save');
-    expect(location.searchParams.get('lang')).toBe('es');
+    expect(Object.fromEntries(location.searchParams)).toEqual({
+      lang: 'es',
+      text: 'es',
+      part: 'bseedrtext1',
+      done: 'save',
+    });
   });
 });
 
@@ -1445,13 +1823,14 @@ describe('33. after a change the answer is 303 to the editor with ?done, and eac
 describe('33. discard, and restore over a draft, change nothing without confirm=yes', () => {
   beforeAll(async () => {
     await opened('get-involved');
-    const drawn = await view(ana, editor('get-involved'));
-    const field = firstEnglish(formFor(drawn.body, 'save', having('bseedgcall1')));
+    const open = part('bseedgcall1');
+    const drawn = await view(ana, editor('get-involved', open));
+    const field = firstEnglish(formFor(drawn.body, 'save'));
     const { answer } = await submit(
       'get-involved',
       'save',
       { [field]: 'Example words kept by the question' },
-      having('bseedgcall1'),
+      open,
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
   }, LONG_TIMEOUT);
@@ -1462,8 +1841,8 @@ describe('33. discard, and restore over a draft, change nothing without confirm=
     expect(answer.status, roleText(answer.body, 'alert')).not.toBe(303);
     expect(answer.status).toBeLessThan(400);
     expect(headerOf(answer, 'location')).toBe('');
-    expect(textOf(answer.body)).toContain(t('content.confirm.discard'));
-    const confirm = formFor(answer.body, 'discard', having('yes'));
+    expect(textOf(answer.body)).toContain(t('website.discard.title'));
+    const confirm = formFor(answer.body, 'discard', (form) => holds(form, 'confirm'));
     expect(controlOf(confirm, 'confirm').value).toBe('yes');
     expect(controlOf(confirm, 'expected').value).toBe(String(before?.version));
     expect(await draftOf('get-involved')).toEqual(before);
@@ -1471,7 +1850,9 @@ describe('33. discard, and restore over a draft, change nothing without confirm=
 
   test('33. discard: a confirm other than yes is 422 with the fault format beside confirm, and changes nothing', async () => {
     const before = await draftOf('get-involved');
-    const { answer } = await submit('get-involved', 'discard', { confirm: 'no' });
+    const drawn = await view(ana, editor('get-involved', { show: 'discard' }));
+    const form = formFor(drawn.body, 'discard');
+    const answer = await post(ana, postsTo('get-involved'), bodyOf(form, { confirm: 'no' }));
     expect(answer.status, roleText(answer.body, 'alert')).toBe(422);
     expect(headerOf(answer, 'location')).toBe('');
     // The page draws no control of confirm: the line of the refusal names the fault as the page's.
@@ -1479,24 +1860,17 @@ describe('33. discard, and restore over a draft, change nothing without confirm=
     expect(alert).toContain(t('content.refused.invalid'));
     expect(alert).toContain(`${t('content.refused.page')} ${t('content.fault.format')}`);
     // And it asks no question: a confirm out of form is not read as a first post.
-    expect(textOf(answer.body)).not.toContain(t('content.confirm.discard'));
+    expect(textOf(answer.body)).not.toContain(t('website.discard.title'));
     expect(await draftOf('get-involved')).toEqual(before);
   });
 
   test('33. restore over a draft: the first post draws the question and a form with confirm=yes; nothing changes', async () => {
     const before = await draftOf('get-involved');
-    const history = await view(ana, `${editor('get-involved')}/history`);
-    expect(history.status).toBe(200);
-    const form = formFor(history.body, 'restore', restoring(1));
-    const answer = await post(
-      ana,
-      targetOf(form, `${editor('get-involved')}/history`),
-      bodyOf(form, { confirm: null }),
-    );
+    const { answer } = await submit('get-involved', 'restore');
     expect(answer.status, roleText(answer.body, 'alert')).not.toBe(303);
     expect(answer.status).toBeLessThan(400);
-    expect(textOf(answer.body)).toContain(t('content.confirm.restore', { number: '1' }));
-    const confirm = formFor(answer.body, 'restore', having('yes'));
+    expect(textOf(answer.body)).toContain(t('website.restore.keep'));
+    const confirm = formFor(answer.body, 'restore', (form) => holds(form, 'confirm'));
     expect(controlOf(confirm, 'confirm').value).toBe('yes');
     expect(await draftOf('get-involved')).toEqual(before);
 
@@ -1509,7 +1883,7 @@ describe('33. discard, and restore over a draft, change nothing without confirm=
 
   test('33. discard: the form the question draws discards the draft', async () => {
     const { answer } = await submit('get-involved', 'discard', { confirm: null });
-    const confirm = formFor(answer.body, 'discard', having('yes'));
+    const confirm = formFor(answer.body, 'discard', (form) => holds(form, 'confirm'));
     const confirmed = await post(ana, targetOf(confirm, editor('get-involved')), bodyOf(confirm));
     await expectDone(confirmed, 'get-involved', 'discard');
     expect(await draftOf('get-involved')).toBeNull();
@@ -1548,7 +1922,7 @@ describe('33. open and restore carry the blocks a draft did not take as ?left, a
   }, LONG_TIMEOUT);
 
   test('33. open: 303 with ?done=open&left naming the block by key and type; the draft holds the other', async () => {
-    const { answer } = await submit('resources', 'open');
+    const answer = await post(ana, postsTo('resources'), 'action=open');
     const location = await expectDone(answer, 'resources', 'open');
     expect(leftOf(location.href)).toEqual([`${LEFT_BLOCK}:rich_text`]);
     expect(keysOf(await draftBlocks('resources'))).toEqual([KEPT_BLOCK]);
@@ -1563,7 +1937,7 @@ describe('33. open and restore carry the blocks a draft did not take as ?left, a
     const left = ['Not A Key:rich_text', 'bnoblock001:countdown', 'bnoblock002', ':rich_text'].join(
       ',',
     );
-    const answer = await view(ana, `${editor('resources')}?left=${encodeURIComponent(left)}`);
+    const answer = await view(ana, editor('resources', { left }));
     expect(answer.status).toBe(200);
     const words = textOf(answer.body);
     expect(words).not.toContain(t('content.left.notCarried'));
@@ -1577,10 +1951,7 @@ describe('33. open and restore carry the blocks a draft did not take as ?left, a
       { length: 31 },
       (_, index) => `bmany${String(index).padStart(6, '0')}:rich_text`,
     );
-    const answer = await view(
-      ana,
-      `${editor('resources')}?left=${encodeURIComponent(pairs.join(','))}`,
-    );
+    const answer = await view(ana, editor('resources', { left: pairs.join(',') }));
     expect(answer.status).toBe(200);
     const page = ownPartOf(answer.body);
     const named = pairs.filter((pair) => page.includes(pair.split(':')[0] ?? ''));
@@ -1591,9 +1962,7 @@ describe('33. open and restore carry the blocks a draft did not take as ?left, a
   test('33. restore without a draft: 303 with ?done=restore&left naming the same block', async () => {
     const published = await submit('resources', 'publish');
     await expectDone(published.answer, 'resources', 'publish');
-    const history = await view(ana, `${editor('resources')}/history`);
-    const form = formFor(history.body, 'restore', restoring(1));
-    const answer = await post(ana, targetOf(form, `${editor('resources')}/history`), bodyOf(form));
+    const { answer } = await submit('resources', 'restore');
     const location = await expectDone(answer, 'resources', 'restore');
     expect(leftOf(location.href)).toEqual([`${LEFT_BLOCK}:rich_text`]);
     expect(keysOf(await draftBlocks('resources'))).toEqual([KEPT_BLOCK]);
@@ -1616,10 +1985,10 @@ describe('33. open and restore carry the blocks a draft did not take as ?left, a
     });
     const answer = await view(ana, editor('resources'));
     expect(answer.status).toBe(200);
-    const words = textOf(answer.body);
-    expect(words).toContain(t('content.left.leftOut'));
+    const words = roleText(answer.body, 'status');
+    expect(words).toContain(t('content.left.notCarried'));
     expect(words).toContain(LEFT_BLOCK);
-    expect(words).not.toContain('stored</i>');
+    expect(answer.body).not.toContain('stored</i>');
   });
 });
 
@@ -1630,28 +1999,21 @@ describe('33. open and restore carry the blocks a draft did not take as ?left, a
 describe('36. publishing writes one audit entry page.publish naming the revision; saving a draft none', () => {
   const WORDS = 'Example audited words of the terms';
 
-  test('36. opening and changing a draft by save, add, move and remove write no audit entry', async () => {
+  test('36. opening a draft by its first save and changing it by add, place and remove write no audit entry', async () => {
     // The entries are read before the page has a draft, so that an entry written by open would show.
     expect(await draftOf('terms'), 'terms has a draft before open').toBeNull();
     const before = await auditRows();
-    const open = await submit('terms', 'open');
-    await expectDone(open.answer, 'terms', 'open');
-    expect(await draftOf('terms'), 'open left no draft').not.toBeNull();
-    const saved = await submit('terms', 'save', { 'body.en': WORDS }, having('bseedttext1'));
+    const saved = await submit('terms', 'save', { 'body.en': WORDS }, part('bseedttext1'));
     await expectDone(saved.answer, 'terms', 'save');
-    const added = await submit('terms', 'add', { type: 'questions' }, having('bseedttext1'));
+    expect(await draftOf('terms'), 'the save left no draft').not.toBeNull();
+    const added = await submit('terms', 'add', { type: 'questions' });
     await expectDone(added.answer, 'terms', 'add');
-    const moved = await submit(
-      'terms',
-      'move',
-      {},
-      (form) => having('bseedttext1')(form) && having('down')(form),
-    );
+    const moved = await submit('terms', 'place', {}, part('bseedttext1'), having('after'));
     await expectDone(moved.answer, 'terms', 'move');
     const blocks = await draftBlocks('terms');
     const extra = blocks.find((block) => block.type === 'questions');
     if (typeof extra?.key !== 'string') throw new Error('The added block is not in the draft');
-    const removed = await submit('terms', 'remove', {}, having(extra.key));
+    const removed = await submit('terms', 'remove', { confirm: 'yes' }, part(extra.key));
     await expectDone(removed.answer, 'terms', 'remove');
     expect(await auditRows()).toEqual(before);
   });
@@ -1687,7 +2049,7 @@ describe('36. publishing writes one audit entry page.publish naming the revision
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// 48. The preview's way back keeps the editor's language
+// 48. What is open is kept in the links of the editor, and the language of the reader with it
 // ---------------------------------------------------------------------------------------------------------
 
 /** The addresses of the links of `markup`, against the service's origin. */
@@ -1698,106 +2060,39 @@ function linksOf(markup: string): URL[] {
     .map((href) => new URL(href, app.origin));
 }
 
-/**
- * The page's own part of `markup`, under the panel's frame: the frame's links (the side bar, the trail,
- * a record's tabs) keep the page's own `?lang=`, as every link of the panel does (docs/panel.md), and are
- * not the page's links back.
- */
-function pageOf(markup: string): string {
-  const start = markup.indexOf('<div class="pn-page">');
-  return start === -1 ? markup : markup.slice(start);
-}
-
-/** The one link of the page's own part of `markup` whose address `where` picks; fails unless there is one. */
-function linkTo(markup: string, what: string, where: (url: URL) => boolean): URL {
-  const found = linksOf(pageOf(markup)).filter(where);
-  expect(found, `${what}: ${found.map((url) => url.href).join(', ')}`).toHaveLength(1);
-  const [url] = found;
-  if (url === undefined) throw new Error(`No link to ${what}`);
-  return url;
-}
-
 /** The language a page is drawn in, as its `<html lang>` names it. */
 function htmlLanguage(markup: string): string | undefined {
   return /<html\b[^>]*\blang="([^"]*)"/i.exec(markup)?.[1];
 }
 
-describe("48. the preview's links back carry the language the editor was drawn in", () => {
-  beforeAll(async () => {
-    await opened('home');
-  }, LONG_TIMEOUT);
-
-  test('48. from a Romanian editor, the English preview leads back to the Romanian editor and history', async () => {
-    const editing = await view(ana, `${editor('home')}?lang=ro`);
+describe('48. the language that is written in is not that of the reader', () => {
+  test('48. the editor in Romanian, the page in English and the way to the other languages keep both apart', async () => {
+    const editing = await view(ana, editor('home', { lang: 'ro', ...part('bseedfacts1') }));
     expect(editing.status).toBe(200);
     expect(htmlLanguage(editing.body)).toBe('ro');
-    // The editor has one preview, in its own language; the English one is a tap away inside it.
-    const own = linkTo(
-      editing.body,
-      'the preview of the draft',
-      (url) =>
-        url.pathname === `${editor('home')}/preview` && url.searchParams.get('lang') === 'ro',
+    const frame = /<iframe\b([^>]*)>/i.exec(editing.body)?.[1] ?? '';
+    const shown = new URL(attributesOf(frame).get('src') ?? '', app.origin);
+    expect(shown.pathname).toBe(`${postsTo('home')}/canvas`);
+    const canvas = await view(ana, `${shown.pathname}${shown.search}`);
+    expect(htmlLanguage(canvas.body), 'the page has the language that is written').toBe('en');
+    // A press on a part of the page leads back to the editor as it was.
+    const presses = linksOf(
+      [...canvas.body.matchAll(/<a\b[^>]*\bclass="cv-press"[^>]*>/gi)]
+        .map(([link]) => link)
+        .join(''),
     );
-    const preview = linkTo(
-      (await view(ana, `${own.pathname}${own.search}`)).body,
-      'the English preview of the draft',
-      (url) =>
-        url.pathname === `${editor('home')}/preview` && url.searchParams.get('lang') === 'en',
+    expect(presses.length).toBeGreaterThan(1);
+    for (const url of presses) {
+      expect(url.pathname).toBe(editor('home'));
+      expect(url.searchParams.get('lang'), url.href).toBe('ro');
+    }
+    // So does the way to another language of the same part.
+    const spanish = linksOf(ownPartOf(editing.body)).filter(
+      (url) => url.pathname === editor('home') && url.searchParams.get('text') === 'es',
     );
-    const previewed = await view(ana, `${preview.pathname}${preview.search}`);
-    expect(previewed.status).toBe(200);
-    expect(htmlLanguage(previewed.body), 'the preview is drawn in its own language').toBe('en');
-
-    const back = linkTo(previewed.body, 'the editor', (url) => url.pathname === editor('home'));
-    expect(back.searchParams.get('lang')).toBe('ro');
-    const history = linkTo(
-      previewed.body,
-      'the history',
-      (url) => url.pathname === `${editor('home')}/history`,
-    );
-    expect(history.searchParams.get('lang')).toBe('ro');
-    const returned = await view(ana, `${back.pathname}${back.search}`);
-    expect(returned.status).toBe(200);
-    expect(htmlLanguage(returned.body), 'the editor is drawn as it was left').toBe('ro');
-
-    // The preview's own links to its other languages carry the editor's language on.
-    const spanish = linkTo(
-      previewed.body,
-      'the Spanish preview',
-      (url) =>
-        url.pathname === `${editor('home')}/preview` && url.searchParams.get('lang') === 'es',
-    );
-    const other = await view(ana, `${spanish.pathname}${spanish.search}`);
-    expect(htmlLanguage(other.body)).toBe('es');
-    const fromSpanish = linkTo(other.body, 'the editor', (url) => url.pathname === editor('home'));
-    expect(fromSpanish.searchParams.get('lang')).toBe('ro');
-  });
-
-  test("48. from the history, a revision's preview in another language leads back in the history's language", async () => {
-    const listed = await view(ana, `${editor('home')}/history?lang=es`);
-    expect(listed.status).toBe(200);
-    const preview = linkTo(
-      listed.body,
-      'the preview of revision 1',
-      (url) =>
-        url.pathname === `${editor('home')}/preview` && url.searchParams.get('revision') === '1',
-    );
-    const first = await view(ana, `${preview.pathname}${preview.search}`);
-    expect(first.status).toBe(200);
-    const english = linkTo(
-      first.body,
-      'the English preview of revision 1',
-      (url) =>
-        url.pathname === `${editor('home')}/preview` && url.searchParams.get('lang') === 'en',
-    );
-    const previewed = await view(ana, `${english.pathname}${english.search}`);
-    expect(htmlLanguage(previewed.body)).toBe('en');
-    const history = linkTo(
-      previewed.body,
-      'the history',
-      (url) => url.pathname === `${editor('home')}/history`,
-    );
-    expect(history.searchParams.get('lang')).toBe('es');
+    expect(
+      spanish.map((url) => [url.searchParams.get('lang'), url.searchParams.get('part')]),
+    ).toEqual([['ro', 'bseedfacts1']]);
   });
 });
 
@@ -1806,19 +2101,23 @@ describe("48. the preview's links back carry the language the editor was drawn i
 // ---------------------------------------------------------------------------------------------------------
 
 describe('30. a key that is no page key is 404 on every route of the editor', () => {
-  test('30. the editor, its post, the history and the preview of a key outside PAGE_KEYS are 404', async () => {
+  test('30. the editor, its posts, the page in its frame and the old addresses of a key outside PAGE_KEYS are 404', async () => {
     expect(PAGE_KEYS).not.toContain('apply');
     for (const key of ['nothing', 'apply', 'Home', 'files']) {
       for (const path of [
         editor(key),
-        `${editor(key)}/history`,
-        `${editor(key)}/preview?revision=1&lang=en`,
+        postsTo(key),
+        `${postsTo(key)}/canvas`,
+        `${postsTo(key)}/opening`,
+        `${postsTo(key)}/history`,
+        `${postsTo(key)}/preview?revision=1&lang=en`,
       ]) {
         const answer = await view(ana, path);
         expect(answer.status, `GET ${path}`).toBe(404);
       }
-      const posted = await post(ana, editor(key), 'action=open');
-      expect(posted.status, `POST ${editor(key)}`).toBe(404);
+      for (const path of [postsTo(key), `${postsTo(key)}/save`, `${postsTo(key)}/opening`]) {
+        expect((await post(ana, path, 'action=open')).status, `POST ${path}`).toBe(404);
+      }
     }
     const rows = await withClient(database.urls.admin, async (client) =>
       (await client.query<{ key: string }>('select key from page order by key')).rows.map(
@@ -1831,7 +2130,7 @@ describe('30. a key that is no page key is 404 on every route of the editor', ()
   test('30, 44. an upload to a key that names no page is 404 without a body, not stored', async () => {
     const answer = await send(app, {
       method: 'POST',
-      path: `${editor('nothing')}/upload`,
+      path: `${postsTo('nothing')}/upload`,
       headers: {
         cookie: ana,
         origin: app.origin,
@@ -1853,16 +2152,13 @@ describe('30. a key that is no page key is 404 on every route of the editor', ()
 // 30. The list's counts of missing texts, which the mutation check of part 2 found no test to hold
 // ---------------------------------------------------------------------------------------------------------
 
-/** The text of the last cell of the list's row that links to the editor of `key`: its missing texts. */
-function missingOf(markup: string, key: string): string {
-  const row = [...markup.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
-    .map((match) => match[1] ?? '')
-    .find((inner) => linksOf(inner).some((url) => url.pathname === editor(key)));
-  if (row === undefined) throw new Error(`The list has no row of ${key}`);
-  const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((match) =>
-    textOf(match[1] ?? ''),
+/** What the list says of the page `key`: its name and what is said under it. */
+function listed(markup: string, key: string): string {
+  const row = [...markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].find(
+    (match) => attributesOf(match[1] ?? '').get('href') === editor(key),
   );
-  return cells.at(-1) ?? '';
+  if (row === undefined) throw new Error(`The list has no row of ${key}`);
+  return textOf((row[2] ?? '').replace(/<span\b[^>]*\bhidden\b[^>]*>[\s\S]*?<\/span>/g, ''));
 }
 
 describe('30. the list counts the Romanian and Spanish texts missing, of the draft or else of the current revision', () => {
@@ -1887,7 +2183,7 @@ describe('30. the list counts the Romanian and Spanish texts missing, of the dra
     });
     // mission: no draft, and a current revision in English and Spanish alone, written as the seed writes it.
     if ((await draftOf('mission')) !== null) {
-      const { answer } = await submit('mission', 'discard', { confirm: 'yes' });
+      const { answer } = await submit('mission', 'discard');
       expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
     }
     await withClient(database.urls.admin, async (client) => {
@@ -1912,13 +2208,13 @@ describe('30. the list counts the Romanian and Spanish texts missing, of the dra
     });
     expect(await draftOf('mission')).toBeNull();
 
-    const answer = await view(ana, '/admin/pages');
+    const answer = await view(ana, LIST);
     expect(answer.status).toBe(200);
-    expect(missingOf(answer.body, 'privacy')).toBe(
-      t('content.list.missingCounts', { ro: '1', es: '2' }),
+    expect(listed(answer.body, 'privacy')).toBe(
+      `${t('content.page.privacy')} ${t('website.draft')} ${t('website.texts.other', { count: '3' })}`,
     );
-    expect(missingOf(answer.body, 'mission')).toBe(
-      t('content.list.missingCounts', { ro: '1', es: '0' }),
+    expect(listed(answer.body, 'mission')).toBe(
+      `${t('content.page.mission')} ${t('website.texts.one', { count: '1' })}`,
     );
   });
 });

@@ -1,47 +1,43 @@
 ---
 /**
  * The name of a season and what the website shows of it (docs/slices/P1-23.md, section 5): whether it is the season of
- * the home page, its name and place, whom each region writes to, the words of each state, the hero picture and the
- * photographs people share. Each is a closed row that says what it holds and opens in place (../makers/Part.astro).
- * Each part is a form of its own, which posts one action of ./actions.ts with the version it was drawn with; the
- * hero's upload, and the use of a picture uploaded on a public season, post to the route of the hero.
+ * the home page, its name and place, whom each region writes to and the photographs people share. Each is a closed row
+ * that says what it holds and opens in place (../makers/Part.astro), a form of its own which posts one action of
+ * ./actions.ts with the version it was drawn with. The words of each state and the picture at the top of Home are
+ * written in the editor of that page alone (docs/slices/P1-22.md, 3.8): their row leads there, for whoever edits pages.
  */
-import { ALT_MAX } from '@platform/content/limits';
 import { PUBLIC_STATES } from '@platform/core/season/states';
 import { type Locale, translator } from '@platform/i18n';
-import { HEADLINE_MAX, SENTENCE_MAX } from '@platform/season/input';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { sees } from '../../panel/nav.ts';
 import { staffRequest } from '../../staff.ts';
 import Part from '../makers/Part.astro';
 import Parts from '../makers/Parts.astro';
 import Action from '../panel/Action.astro';
-import Badge from '../panel/Badge.astro';
-import FilePick from '../panel/FilePick.astro';
-import Help from '../panel/Help.astro';
+import { openingHref } from '../page-editor/view.ts';
 import SeasonPictures from '../season-pictures/SeasonPictures.astro';
-import { GALLERY_PATH } from '../showcase/paths.ts';
+import { PICTURES_PATH } from '../showcase/paths.ts';
 import type { Values } from '../staff/form.ts';
 import { withQuery } from '../staff/paths.ts';
 import StatusLine from '../staff/StatusLine.astro';
-import Translated from '../staff/Translated.astro';
 import { textIn } from '../staff/words.ts';
 
 import { type Faults, NO_FAULTS } from './form.ts';
 import type { WebsitePage } from './load.ts';
 import { SEASON_WEBSITE, type SectionRead } from './office.ts';
-import { heroFilePath, heroPath, NEW_SEASON_PATH, seasonPath } from './paths.ts';
+import { heroFilePath, NEW_SEASON_PATH, seasonPath } from './paths.ts';
 import RefusalLine from './RefusalLine.astro';
 import SeasonFields from './SeasonFields.astro';
 import SettingsFrame from './SettingsFrame.astro';
-import { missingIn, wordsText } from './summary.ts';
-import { altValues, seasonValues, wordsValues } from './values.ts';
+import { wordsText } from './summary.ts';
+import { seasonValues } from './values.ts';
 import WebsiteAsk from './WebsiteAsk.astro';
-import { ERROR_SOURCES, fieldName, languageName, stateName } from './words.ts';
+import { ERROR_SOURCES } from './words.ts';
 
 interface Props {
   read: SectionRead<WebsitePage>;
-  /** The form whose post was refused as `invalid`: its action, its region or state, the values posted. */
+  /** The form whose post was refused as `invalid`: its action, its region, the values posted. */
   posted?: { action: string; key: string; values: Values } | undefined;
   locale: Locale;
 }
@@ -78,7 +74,7 @@ function faultsOf(actions: readonly string[], key: string): Faults {
 function fieldId(name: string): string | undefined {
   if (posted === undefined) return undefined;
   const field = name.includes('.') ? name : `${name}.en`;
-  const translated = ['name', 'place', 'headline', 'sentence', 'hero_alt'];
+  const translated = ['name', 'place'];
   const control = translated.includes(name) ? field : name;
   const dashed = control.replace('.', '-');
   switch (posted.action) {
@@ -86,17 +82,13 @@ function fieldId(name: string): string | undefined {
       return `season-${dashed}`;
     case 'contact.set':
       return `region-${posted.key}-${dashed}`;
-    case 'words.set':
-      return `words-${posted.key}-${dashed}`;
-    case 'hero.alt':
-      return `hero-${dashed}`;
     default:
       return undefined;
   }
 }
 
 /**
- * Whether a part is drawn open: its post was refused, a link asks for it (`?open=words`), or it has several items and
+ * Whether a part is drawn open: its post was refused, a link asks for it (`?open=contacts`), or it has several items and
  * one was saved a moment ago, since the next one is usually changed after it.
  */
 const doneNow = Astro.url.searchParams.get('done');
@@ -263,242 +255,24 @@ const preview = (() => {
             })}
           </Part>
 
-          <Part
-            id="words"
-            title={t('season.section.words')}
-            value={wordsText(t, page.words)}
-            open={isOpen('words', ['words.set'])}
-          >
-            <div class="pk-helped">
-              <div class="pk-help-head">
-                <span class="se-legend">{t('season.words.where')}</span>
-                <Help about={t('season.section.words')} />
-              </div>
-              <p class="se-hint pk-help-text">{t('season.words.intro')}</p>
-            </div>
-            <div class="mk-items">
-              {PUBLIC_STATES.map((state) => {
-                const prefix = `words-${state}`;
-                const stored = page.words.find((words) => words.state === state);
-                const values = valuesOf('words.set', state, wordsValues(stored));
-                const faults = faultsOf(['words.set'], state);
-                return (
-                  <Part
-                    id={prefix}
-                    level={3}
-                    title={stateName(t, state)}
-                    value={
-                      stored === undefined
-                        ? t('season.words.default')
-                        : textIn(stored.headline, locale)
-                    }
-                    open={
-                      posted?.action === 'words.set' ? posted.key === state : state === season.state
-                    }
-                  >
-                    {missingIn(stored).length > 0 && (
-                      <Badge slot="state" tone="warn">
-                        {t('panel.translations.missing', {
-                          languages: missingIn(stored)
-                            .map((language) => languageName(t, language))
-                            .join(', '),
-                        })}
-                      </Badge>
-                    )}
-                    <form
-                      method="post"
-                      action={self}
-                      class="se-form"
-                      aria-labelledby={`${prefix}-title`}
-                    >
-                      <input type="hidden" name="action" value="words.set" />
-                      <input type="hidden" name="expected" value={expected} />
-                      <input type="hidden" name="state" value={state} />
-                      <Translated
-                        prefix="season"
-                        id={`${prefix}-headline`}
-                        name="headline"
-                        legend={fieldName(t, 'headline')}
-                        values={values}
-                        faults={faults}
-                        locale={locale}
-                        max={HEADLINE_MAX}
-                        required
-                      />
-                      <Translated
-                        prefix="season"
-                        id={`${prefix}-sentence`}
-                        name="sentence"
-                        legend={t('season.words.sentence')}
-                        values={values}
-                        faults={faults}
-                        locale={locale}
-                        max={SENTENCE_MAX}
-                        multiline
-                      />
-                      <div class="mk-actions">
-                        <Action describedby={`${prefix}-title`}>
-                          {t('season.button.saveWords')}
-                        </Action>
-                      </div>
-                    </form>
-                  </Part>
-                );
-              })}
-            </div>
-          </Part>
-
-          <Part
-            id="hero"
-            title={t('season.section.hero')}
-            value={
-              season.hero === null
-                ? t('season.hero.none')
-                : page.hero === null
-                  ? undefined
-                  : t(`season.hero.asset.${page.hero.state}`)
-            }
-            open={isOpen('hero', ['hero.alt', 'hero.remove']) || (isPublic && page.stored !== null)}
-          >
-            {preview !== undefined && (
-              <img
-                slot="lead"
-                src={preview.src}
-                alt=""
-                width={preview.width}
-                height={preview.height}
-              />
-            )}
-            {season.hero !== null && (
-              <div class="se-hero">
+          {sees(actor, '/website/[key]', { key: 'home' }) && (
+            <section class="mk-part" aria-labelledby="opening-title">
+              <a class="mk-part-head" href={openingHref(Astro.url, season.id)}>
                 {preview !== undefined && (
-                  <img
-                    class="se-picture"
-                    src={preview.src}
-                    alt={t('season.hero.preview')}
-                    width={preview.width}
-                    height={preview.height}
-                  />
+                  <span class="mk-part-lead">
+                    <img src={preview.src} alt="" width={preview.width} height={preview.height} />
+                  </span>
                 )}
-                {(() => {
-                  const values = valuesOf('hero.alt', '', altValues(season.hero.alt));
-                  const faults = faultsOf(['hero.alt'], '');
-                  // The box and the text are one choice (ruling 46): a refusal of both is drawn beside the box.
-                  const both = faults.get('decorative');
-                  return (
-                    <div class="se-hero-words">
-                      <form method="post" action={self} class="se-form" id="hero-alt-form">
-                        <input type="hidden" name="action" value="hero.alt" />
-                        <input type="hidden" name="expected" value={expected} />
-                        <Translated
-                          prefix="season"
-                          id="hero-hero_alt"
-                          name="hero_alt"
-                          legend={fieldName(t, 'hero_alt')}
-                          values={values}
-                          faults={faults}
-                          locale={locale}
-                          max={ALT_MAX}
-                          multiline
-                          hint={t('season.hint.alt')}
-                        />
-                        <div class="se-field">
-                          <label class="se-check">
-                            <input
-                              id="hero-decorative"
-                              type="checkbox"
-                              name="decorative"
-                              value="yes"
-                              checked={values['decorative'] === 'yes'}
-                              aria-describedby={
-                                both === undefined ? undefined : 'hero-decorative-fault'
-                              }
-                              aria-invalid={both === undefined ? undefined : 'true'}
-                            />
-                            <span>{t('season.hero.decorative')}</span>
-                          </label>
-                          {both !== undefined && (
-                            <p id="hero-decorative-fault" class="se-fault">
-                              {t(`season.fault.${both}`)}
-                            </p>
-                          )}
-                        </div>
-                      </form>
-                      <div class="mk-actions">
-                        <Action form="hero-alt-form">{t('season.button.saveAlt')}</Action>
-                        <form method="post" action={self} class="se-inline">
-                          <input type="hidden" name="action" value="hero.remove" />
-                          <input type="hidden" name="expected" value={expected} />
-                          <Action kind="quiet" icon="minusCircle">
-                            {t('season.button.removeHero')}
-                          </Action>
-                        </form>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
-            <form
-              method="post"
-              action={withQuery(heroPath(season.id), Astro.url)}
-              enctype="multipart/form-data"
-              class="se-upload"
-            >
-              <input type="hidden" name="expected" value={expected} />
-              <div class="se-field">
-                <label class="se-label" for="hero-file">
-                  {season.hero === null
-                    ? t('season.hero.uploadTitle')
-                    : t('season.hero.uploadAnother')}
-                </label>
-                <FilePick
-                  locale={locale}
-                  id="hero-file"
-                  name="file"
-                  icon="image"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                  required
-                  describedby="hero-file-hint hero-file-after"
-                />
-                <p id="hero-file-hint" class="se-hint">
-                  {t('season.hint.file')}
-                </p>
-                <p id="hero-file-after" class="se-hint">
-                  {isPublic ? t('season.hero.uploadPublic') : t('season.hero.uploadDraft')}
-                </p>
-              </div>
-              <div class="mk-actions">
-                <Action icon="upload">{t('season.button.upload')}</Action>
-              </div>
-            </form>
-
-            {isPublic && page.stored !== null && (
-              <div class="se-part">
-                <h3 id="hero-stored">{t('season.hero.stored')}</h3>
-                <p>
-                  <Badge>{t(`season.hero.asset.${page.stored.state}`)}</Badge>
-                </p>
-                {page.stored.state === 'pending' && (
-                  <p class="se-hint">{t('season.hero.waiting')}</p>
-                )}
-                {page.stored.state === 'ready' && (
-                  <form
-                    method="post"
-                    action={withQuery(heroPath(season.id), Astro.url)}
-                    class="se-inline"
-                    aria-labelledby="hero-stored"
-                  >
-                    <input type="hidden" name="action" value="use" />
-                    <input type="hidden" name="asset" value={page.stored.id} />
-                    <input type="hidden" name="expected" value={expected} />
-                    <Action>{t('season.button.useHero')}</Action>
-                  </form>
-                )}
-              </div>
-            )}
-          </Part>
+                <span class="mk-part-text">
+                  <h2 class="mk-part-title" id="opening-title">
+                    {t('season.section.opening')}
+                  </h2>
+                  <span class="mk-part-value">{wordsText(t, page.words)}</span>
+                </span>
+                <Icon name="chevronRight" size={18} class="mk-part-chevron" />
+              </a>
+            </section>
+          )}
 
           {pictures !== null && (
             <SeasonPictures
@@ -508,7 +282,7 @@ const preview = (() => {
               url={Astro.url}
               organisation={settings.organisation}
               host={new URL(Astro.locals.settings.webOrigin).host}
-              gallery={sees(actor, GALLERY_PATH, {}) ? GALLERY_PATH : undefined}
+              gallery={sees(actor, PICTURES_PATH, {}) ? PICTURES_PATH : undefined}
             />
           )}
         </Parts>

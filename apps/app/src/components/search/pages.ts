@@ -27,7 +27,7 @@ import {
   settingsSections,
   STAND_IN,
 } from '../../panel/nav.ts';
-import { pagePath } from '../page-editor/paths.ts';
+import { websitePath } from '../page-editor/paths.ts';
 import { drawnHere, type FaceIcon } from '../panel/faces.ts';
 import { pageName } from '../page-editor/words.ts';
 import { withQuery } from '../staff/paths.ts';
@@ -36,7 +36,7 @@ import { SEARCH_PATH } from './paths.ts';
 /** The names of the menu that no page has any more, and the page that answers to them. */
 export const OLD_NAMES: Readonly<Record<string, readonly MessageKey[]>> = {
   '/admin': ['search.old.overview'],
-  '/admin/pages': ['search.old.content'],
+  '/website': ['search.old.content'],
   '/settings/data': ['panel.page.requests', 'panel.page.lifecycle'],
   '/settings/history': [
     'search.old.audit',
@@ -188,14 +188,14 @@ function headsOf(context: NavContext, words: readonly string[]): FoundPage[] {
 /** The pages of the public site by their names, for who writes them. */
 function websiteOf(context: NavContext, words: readonly string[]): FoundPage[] {
   const { t } = context;
-  return PAGE_KEYS.filter((key) => sees(context.actor, '/admin/pages/[key]', { key })).flatMap(
+  return PAGE_KEYS.filter((key) => sees(context.actor, '/website/[key]', { key })).flatMap(
     (key) => {
       const name = pageName(t, key);
       return namesHold(name, words)
         ? [
             {
               href: withQuery(
-                pagePath(key),
+                websitePath(key),
                 context.url,
                 context.season?.carried === true ? { season: context.season.id } : {},
               ),

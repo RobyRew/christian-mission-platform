@@ -1,0 +1,180 @@
+---
+/**
+ * The parts of the page, while none is open (docs/slices/P1-23.md, picture 35; docs/slices/P1-22.md, 3.8): each by its
+ * name and its first words, with how many texts it lacks in the language that is written. One that can move has a handle
+ * and is let go on another, whose place it takes; the same is done by the buttons at the foot of its fields. Under them a
+ * part is added, the versions are opened and the draft is thrown away.
+ */
+import { BLOCK_TYPES, missingTranslations } from '@platform/content/blocks';
+import { MAX_BLOCKS } from '@platform/content/limits';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { countText } from '../applications/words.ts';
+import { faultText } from '../staff/words.ts';
+
+import { type Card, OPENING } from './canvas-cards.ts';
+import DragParts from './DragParts.astro';
+import Languages from './Languages.astro';
+import type { EditorPage } from './load.ts';
+import { pagePath } from './paths.ts';
+import type { Answer } from './post.ts';
+import { editorHref, postHref, type View } from './view.ts';
+import { blockWords, pageName, partName, typeName } from './words.ts';
+
+interface Props {
+  page: EditorPage;
+  cards: readonly Card[];
+  answer: Answer;
+  view: View;
+  locale: Locale;
+}
+
+const { page, cards, answer, view, locale } = Astro.props;
+const t = translator(locale);
+const { key, blocks } = page;
+const untranslated = missingTranslations(blocks);
+const own = { text: view.text, season: view.season };
+const self = postHref(pagePath(key), Astro.url, own);
+const expected = page.draft === null ? '' : String(page.draft.version);
+const rows = cards.flatMap((card) => {
+  if (card.part === undefined) return [];
+  const { block } = card;
+  const opening = card.part === OPENING;
+  return [
+    {
+      ...card,
+      part: card.part,
+      name: block === null || opening ? typeName(t, 'hero') : partName(t, block, locale),
+      words: block === null || card.shows === 'published' ? '' : blockWords(block, locale),
+      lacking:
+        block === null
+          ? 0
+          : untranslated.filter((each) => each.block === block.key && each.locale === view.text)
+              .length,
+    },
+  ];
+});
+const last = blocks.at(-1);
+const hero = blocks.some((block) => block.type === 'hero');
+// The opening of a page is its first part, and a page has one.
+const kinds = BLOCK_TYPES.filter((type) => type !== 'hero' || !hero);
+const fault = answer.addFault;
+---
+
+<div class="wb-head">
+  <h2 id="panel-title" tabindex="-1">
+    {pageName(t, key)}
+  </h2>
+</div>
+<Languages page={key} blocks={blocks} view={view} locale={locale} />
+<DragParts locale={locale}>
+  <ul class="wb-parts" aria-label={t('website.parts')}>
+    {rows.map((row) => {
+      const { moves } = row;
+      return (
+        <li
+          data-drag={moves ? row.part : undefined}
+          data-drop={moves ? row.part : undefined}
+          data-name={row.name}
+          data-short={row.name}
+          data-from={moves ? row.part : undefined}
+        >
+          <a
+            href={editorHref(key, Astro.url, {
+              ...own,
+              part: row.part,
+              state: row.part === OPENING ? view.state : undefined,
+            })}
+            draggable="false"
+          >
+            <strong>{row.name}</strong>
+            {row.words !== '' && row.words !== row.name && (
+              <span class="wb-parts-words" data-drop-note>
+                {row.words}
+              </span>
+            )}
+            {row.shows === 'aside' && <span>{t('website.aside')}</span>}
+            {row.lacking > 0 && (
+              <span class="pe-lacks">
+                {t(plural(locale, 'website.lacks', row.lacking), {
+                  count: countText(locale, row.lacking),
+                })}
+              </span>
+            )}
+          </a>
+          {moves && (
+            <>
+              <span class="pk-grip wb-grip" data-drag-handle aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  {[9, 15].flatMap((x) => [6, 12, 18].map((y) => <circle cx={x} cy={y} r="1.5" />))}
+                </svg>
+              </span>
+              <button
+                type="submit"
+                form="place"
+                name="beside"
+                value={row.part}
+                data-drop-go
+                tabindex="-1"
+                hidden
+              >
+                {t('events.drag.here', { name: row.name })}
+              </button>
+            </>
+          )}
+        </li>
+      );
+    })}
+  </ul>
+</DragParts>
+{blocks.length < MAX_BLOCKS && (
+  <details class="wb-add" id="add" open={fault !== undefined}>
+    <summary>
+      <Icon name="plus" size={18} />
+      <span>{t('website.addPart')}</span>
+    </summary>
+    <form method="post" action={self} aria-label={t('website.addPart')}>
+      <input type="hidden" name="action" value="add" />
+      <input type="hidden" name="expected" value={expected} />
+      <input type="hidden" name="after" value={last?.key ?? ''} />
+      {fault !== undefined && (
+        <p class="se-fault" id="add-fault">
+          {faultText(t, 'content', fault.code)}
+        </p>
+      )}
+      <ul>
+        {kinds.map((type) => (
+          <li>
+            <button
+              type="submit"
+              name="type"
+              value={type}
+              formaction={
+                type === 'hero'
+                  ? postHref(pagePath(key), Astro.url, { ...own, state: 'none' })
+                  : undefined
+              }
+            >
+              {typeName(t, type)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </form>
+  </details>
+)}
+<div class="wb-rows">
+  {(page.draft !== null || page.current !== null) && (
+    <a href={editorHref(key, Astro.url, { ...own, shows: 'versions' })}>
+      <Icon name="history" size={18} />
+      <span>{t('website.versions')}</span>
+    </a>
+  )}
+  {page.draft !== null && (
+    <a href={editorHref(key, Astro.url, { ...own, shows: 'discard' })}>
+      <Icon name="trash" size={18} />
+      <span>{t('website.discard')}</span>
+    </a>
+  )}
+</div>

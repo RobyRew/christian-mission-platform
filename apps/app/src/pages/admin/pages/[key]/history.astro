@@ -1,147 +1,20 @@
 ---
 /**
- * The history of a page (docs/slices/P1-04.md, part 2, decision 14 and ruling 30), behind `content.manage`
- * for the organisation: its published revisions, newest first, each with its number, its time, a link to
- * its preview and a form that restores it. A time is written in the page's language and in UTC, with the
- * zone named: the organisation has no time zone of its own. Who published a revision is not shown: a name
- * is a person, and an Editor sees no personal data.
- *
- * A restore form posts `action=restore`, `number` and `expected` (the draft's version, or empty when the
- * page has none) to the editor, which restores the revision into the draft, or, over a draft, asks first
- * (ruling 31). The preview links are in the page's language, which they also name as the language of their
- * way back (ruling 48). A key that is not one of `PAGE_KEYS` is 404. A failure is logged by its name and
- * code and answered 500 with the frame's sentence. No script.
- *
- * Drawn in the control panel (docs/slices/P1-18.md): the page's name on the trail, the history a tab of
- * the page beside its editor and preview, the revisions a table of the kit whose rows are cards below 768
- * pixels, each cell under the name of its column (ruling 37).
+ * The address the versions of a page had before they stood beside it (docs/slices/P1-23.md, section 4), behind
+ * `content.manage` for the organisation: it leads on in one step to the editor with the versions open. A key that is no
+ * page is 404.
  */
-import { history, getDraft, isPageKey } from '@platform/content/store';
-
-import { pagePath, PAGES_PATH, previewPath } from '../../../../components/page-editor/paths.ts';
-import Action from '../../../../components/panel/Action.astro';
-import Cell from '../../../../components/panel/Cell.astro';
-import Empty from '../../../../components/panel/Empty.astro';
-import Row from '../../../../components/panel/Row.astro';
-import Table from '../../../../components/panel/Table.astro';
-import { type Refusal, refusalOf } from '../../../../components/page-editor/refusal.ts';
-import { pageName } from '../../../../components/page-editor/words.ts';
-import { withQuery } from '../../../../components/staff/paths.ts';
-import Panel from '../../../../layouts/Panel.astro';
-import { asStaff, staffRequest } from '../../../../staff.ts';
-import '../../../../components/staff/editor.css';
-import { utcText } from '../../../../components/staff/words.ts';
+import NoPage from '../../../../components/page-editor/NoPage.astro';
+import { keyOf } from '../../../../components/page-editor/read.ts';
+import { editorHref } from '../../../../components/page-editor/view.ts';
+import { staffRequest } from '../../../../staff.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const raw = Astro.params['key'];
-const key = isPageKey(raw) ? raw : undefined;
-
-interface Read {
-  revisions: { number: number; publishedAt: Date }[];
-  /** The draft's version as a restore form carries it, or empty without a draft. */
-  expected: string;
-}
-
-let read: Read | undefined;
-let refusal: Refusal | undefined;
-if (key !== undefined) {
-  try {
-    const { pool } = Astro.locals.services();
-    read = await asStaff(pool, actor, 'content.manage', async (client) => {
-      const revisions = await history(client, key);
-      const draft = await getDraft(client, key);
-      return { revisions, expected: draft === null ? '' : String(draft.version) };
-    });
-  } catch (error) {
-    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'content.history' });
-  }
-}
-Astro.response.status = refusal?.status ?? (key === undefined ? 404 : 200);
-
-const editor = key === undefined ? undefined : withQuery(pagePath(key), Astro.url);
-/** The sentence of a page that draws no history: the refusal's, or that there is no such page. */
-const refusedText =
-  refusal?.kind === 'not_allowed'
-    ? t('content.refused.not_allowed')
-    : t('content.refused.not_found');
-const name = key === undefined ? undefined : pageName(t, key);
-const title =
-  refusal?.kind === 'failed'
-    ? t('error.server.title')
-    : name === undefined || read === undefined
-      ? refusedText
-      : t('content.history.title', { page: name });
-const columns = [
-  { label: t('content.history.revision') },
-  { label: t('content.history.published') },
-  { label: t('content.history.actions'), hidden: true },
-];
+const { locale } = staffRequest(Astro);
+const key = keyOf(Astro);
+if (key === undefined) Astro.response.status = 404;
+else Astro.locals.seeOther = editorHref(key, Astro.url, { shows: 'versions' });
 ---
 
-<Panel
-  title={title}
-  locale={locale}
-  names={name === undefined ? {} : { '/admin/pages/[key]': name }}
->
-  {refusal?.kind === 'failed' ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : key === undefined || read === undefined ? (
-    <Empty title={refusedText} icon="history">
-      <Action href={withQuery(PAGES_PATH, Astro.url)}>{t('content.editor.back')}</Action>
-    </Empty>
-  ) : (
-    <div class="se-page">
-      <p class="pk-section-text">{t('content.history.intro')}</p>
-      {read.revisions.length === 0 ? (
-        <Empty title={t('content.history.none')} icon="history">
-          <Action href={editor}>{t('content.back.editor')}</Action>
-        </Empty>
-      ) : (
-        <>
-          <p class="se-hint">
-            {read.expected === ''
-              ? t('content.history.restoreHint')
-              : t('content.history.restoreAsks')}
-          </p>
-          <Table caption={t('content.history.caption')} captionHidden columns={columns}>
-            {read.revisions.map((revision, index) => {
-              const heading = `revision-${String(revision.number)}`;
-              return (
-                <Row>
-                  <Cell label={t('content.history.revision')} head id={heading}>
-                    {index === 0
-                      ? t('content.history.currentNumber', { number: String(revision.number) })
-                      : t('content.history.number', { number: String(revision.number) })}
-                  </Cell>
-                  <Cell label={t('content.history.published')}>
-                    {utcText(locale, revision.publishedAt)}
-                  </Cell>
-                  <Cell label={t('content.history.actions')} actions>
-                    <Action
-                      kind="quiet"
-                      icon="eye"
-                      href={previewPath(key, revision.number, locale, locale)}
-                      describedby={heading}
-                    >
-                      {t('content.history.preview')}
-                    </Action>
-                    <form method="post" action={editor} class="se-inline">
-                      <input type="hidden" name="action" value="restore" />
-                      <input type="hidden" name="number" value={String(revision.number)} />
-                      <input type="hidden" name="expected" value={read.expected} />
-                      <Action icon="undo" describedby={heading}>
-                        {t('content.button.restore')}
-                      </Action>
-                    </form>
-                  </Cell>
-                </Row>
-              );
-            })}
-          </Table>
-        </>
-      )}
-    </div>
-  )}
-</Panel>
+{key === undefined && <NoPage refusal={{ kind: 'not_found', status: 404 }} locale={locale} />}

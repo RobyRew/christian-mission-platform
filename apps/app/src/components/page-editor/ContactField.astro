@@ -6,7 +6,6 @@
  */
 import { type Locale, translator } from '@platform/i18n';
 
-import Help from '../panel/Help.astro';
 import { faultText, textIn } from '../staff/words.ts';
 
 import type { ContactRoute } from './load.ts';
@@ -27,17 +26,14 @@ const t = translator(locale);
 const offered = value === '' || routes.some((route) => route.key === value);
 ---
 
-<div class="se-field pk-helped">
-  <div class="pk-help-head">
-    <label class="se-label" for={id}>
-      {label}
-    </label>
-    <Help about={label} open={fault !== undefined} />
-  </div>
+<div class="se-field">
+  <label class="se-label" for={id}>
+    {label}
+  </label>
   <select
     id={id}
     name={name}
-    aria-describedby={`${id}-hint${fault === undefined ? '' : ` ${id}-fault`}`}
+    aria-describedby={fault === undefined ? undefined : `${id}-fault`}
     aria-invalid={fault === undefined ? undefined : 'true'}
   >
     <option value="" selected={value === ''}>
@@ -54,9 +50,6 @@ const offered = value === '' || routes.some((route) => route.key === value);
       </option>
     )}
   </select>
-  <p id={`${id}-hint`} class="se-hint pk-help-text">
-    {t('content.hint.contact')}
-  </p>
   {fault !== undefined && (
     <p id={`${id}-fault`} class="se-fault">
       {faultText(t, 'content', fault)}

@@ -43,6 +43,8 @@ function guardOf(pattern: string, method: string): Extract<Guard, { kind: 'permi
 describe('P2-09 guards (apps/app/src/routes.ts)', () => {
   test('the moderation of testimonials holds testimonials.moderate in any place', () => {
     const patterns: [string, string[]][] = [
+      ['/website/testimonials', ['GET']],
+      ['/website/testimonials/[testimonial]', ['GET']],
       ['/admin/testimonials', ['GET']],
       ['/admin/testimonials/new', ['GET', 'POST']],
       ['/admin/testimonials/[testimonial]', ['GET', 'POST']],
@@ -63,7 +65,9 @@ describe('P2-09 guards (apps/app/src/routes.ts)', () => {
 
   test('the gallery holds content.manage for the organisation, whatever the address names', () => {
     const patterns: [string, string[]][] = [
-      ['/admin/gallery', ['GET']],
+      ['/website/pictures', ['GET']],
+      ['/website/pictures/[item]', ['GET']],
+      ['/admin/gallery', ['GET', 'POST']],
       ['/admin/gallery/upload', ['POST']],
       ['/admin/gallery/[item]', ['GET', 'POST']],
       ['/admin/gallery/[item]/image', ['GET']],

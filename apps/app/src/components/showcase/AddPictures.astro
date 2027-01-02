@@ -1,0 +1,80 @@
+---
+/**
+ * Where pictures are added to the library (docs/slices/P1-22.md, 3.8, repair 32): chosen or dropped, several at once.
+ *
+ * Without a script it is a form that sends up to ten in one post. With it (./adding.ts) each file goes up by itself as
+ * soon as it is chosen or let go anywhere on the page, and has a line of its own that says where it is: it waits, it
+ * goes up, it is there, or why it was not taken. None of them is on the site: that is asked for later, with the words
+ * that describe it and the consent of who is seen on it.
+ */
+import { acceptAttribute } from '@platform/media/kinds';
+import { type Locale, translator } from '@platform/i18n';
+import FileField from '@platform/ui/components/FileField.astro';
+
+import Action from '../panel/Action.astro';
+import { withQuery } from '../staff/paths.ts';
+import type { AddingWords } from './adding.ts';
+import { ADD_PICTURES_ID, PICTURES_PATH, PICTURES_UPLOAD_PATH } from './paths.ts';
+
+interface Props {
+  /** It was asked for, or there is no picture yet: without a script it is not drawn otherwise. */
+  shown: boolean;
+  /** There is none: the place is the page. */
+  first: boolean;
+  locale: Locale;
+}
+
+const { shown, first, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const words: AddingWords = {
+  waiting: t('showcase.adding.waiting'),
+  going: t('showcase.adding.going'),
+  added: t('showcase.adding.added'),
+  type: t('showcase.adding.type'),
+  large: t('showcase.adding.large'),
+  many: t('showcase.adding.many'),
+  failed: t('showcase.adding.failed'),
+};
+---
+
+<form
+  id={ADD_PICTURES_ID}
+  method="post"
+  action={withQuery(PICTURES_UPLOAD_PATH, url)}
+  enctype="multipart/form-data"
+  class:list={['sc-add', first && 'sc-add--first']}
+  hidden={!shown}
+  data-add-pictures
+  data-after={withQuery(PICTURES_PATH, url, { done: 'gallery.uploadMany' })}
+  data-words={JSON.stringify(words)}
+>
+  <FileField
+    id="pictures-file"
+    name="file"
+    words={t(first ? 'showcase.adding.first' : 'showcase.adding.choose')}
+    drop={t('showcase.adding.drop')}
+    accept={acceptAttribute(['image'])}
+    multiple
+    required
+  />
+  <div class="sc-add-do" data-add-send>
+    <Action kind="primary">{t('showcase.adding.send')}</Action>
+    {!first && (
+      <Action kind="quiet" href={withQuery(PICTURES_PATH, url)}>
+        {t('panel.question.no')}
+      </Action>
+    )}
+  </div>
+  <ul class="sc-going" role="list" aria-label={t('showcase.adding.list')} data-add-list hidden></ul>
+  <a class="se-link" href={withQuery(PICTURES_PATH, url)} data-add-after hidden>
+    {t('showcase.adding.see')}
+  </a>
+  <p class="pn-hidden" role="status" data-add-said></p>
+</form>
+
+<script>
+  import { startAdding } from './adding.ts';
+
+  startAdding(document);
+</script>

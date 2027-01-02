@@ -1,0 +1,50 @@
+---
+/**
+ * The form of a testimonial somebody was given by letter, by phone or in person (docs/slices/P2-09.md, POR-08): the
+ * words, the season, and the consent when it was given already. It is saved waiting: nothing of it is on the site until
+ * it is published. It stands in the place of an open one; the strip under it sends it.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { SeasonChoice } from '@platform/showcase/testimonials';
+
+import { withQuery } from '../staff/paths.ts';
+import ConsentFields from './ConsentFields.astro';
+import Lines from './Lines.astro';
+import { NEW_TESTIMONIAL_PATH } from './paths.ts';
+import TestimonialForm from './TestimonialForm.astro';
+import type { ToldPost } from './told.ts';
+
+interface Props {
+  id: string;
+  post: ToldPost;
+  seasons: readonly SeasonChoice[];
+  guardian: boolean;
+  locale: Locale;
+}
+
+const { id, post, seasons, guardian, locale } = Astro.props;
+const t = translator(locale);
+const values = post.values ?? { originalLocale: locale };
+const faults = post.refusal?.kind === 'refused' ? post.refusal.fields : [];
+---
+
+<form
+  method="post"
+  action={withQuery(NEW_TESTIMONIAL_PATH, Astro.url)}
+  id={id}
+  class="se-page sc-form"
+>
+  <input type="hidden" name="action" value="testimonial.add" />
+  <Lines url={Astro.url} locale={locale} refusal={post.refusal} said={false} />
+  <TestimonialForm id="new" values={values} seasons={seasons} locale={locale} faults={faults} />
+  <fieldset class="sc-group">
+    <legend>{t('showcase.field.consent')}</legend>
+    <ConsentFields
+      id="new-consent"
+      locale={locale}
+      guardian={guardian}
+      faults={faults}
+      values={values}
+    />
+  </fieldset>
+</form>

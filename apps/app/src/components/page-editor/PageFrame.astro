@@ -1,0 +1,48 @@
+---
+/**
+ * The page as visitors will see it, in the middle of the editor (docs/slices/P1-23.md, section 4; docs/hardening.md, "The
+ * page in our own frame"). The frame may run nothing and post nothing; it may lead this page to another part, by a press
+ * of the person alone (`allow-top-navigation-by-user-activation`). `allow-same-origin` lets the editor's script, which
+ * is outside the frame, put a saved part into it (./typing.ts).
+ */
+import type { PageKey } from '@platform/content/blocks';
+import { type Locale, translator } from '@platform/i18n';
+
+import { utcText } from '../staff/words.ts';
+
+import { datesIn } from './hours.ts';
+import { canvasHref, type View } from './view.ts';
+import { pageName } from './words.ts';
+
+interface Props {
+  page: PageKey;
+  view: View;
+  /** The hour of the version that is looked at, which the line over the page says. */
+  was?: Date | undefined;
+  locale: Locale;
+}
+
+const { page, view, was, locale } = Astro.props;
+const t = translator(locale);
+const date = was === undefined ? '' : utcText(locale, was);
+---
+
+<section
+  class="wb-real"
+  id="page"
+  aria-label={t('website.asVisitors', { page: pageName(t, page) })}
+>
+  {was !== undefined && (
+    <p class="wb-band" data-dates={datesIn([[date, was]])}>
+      {t('website.band', { page: pageName(t, page), date })}
+    </p>
+  )}
+  <div class="wb-sheet" data-sheet>
+    <iframe
+      src={canvasHref(page, Astro.url, view)}
+      title={pageName(t, page)}
+      sandbox="allow-same-origin allow-top-navigation-by-user-activation"
+      referrerpolicy="same-origin"
+    ></iframe>
+  </div>
+</section>

@@ -1,0 +1,128 @@
+---
+/**
+ * The versions of the page (docs/slices/P1-22.md, 3.8): the draft and everything that stood on the site, the newest
+ * first, each with its hour, who published it and what they changed. The one that is chosen stands in the frame beside
+ * them, and is put back as a draft from here. Who it was is a name for whoever may see who has which role, and "You" or
+ * "A colleague" for everybody else (./versions.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+
+import Hour from './Hour.astro';
+import type { EditorPage } from './load.ts';
+import { pagePath } from './paths.ts';
+import type { Version } from './versions.ts';
+import { editorHref, postHref, type View } from './view.ts';
+import { partName } from './words.ts';
+
+interface Props {
+  page: EditorPage;
+  versions: readonly Version[];
+  /** The names of those who published, for whoever may read them. */
+  names: ReadonlyMap<string, string> | undefined;
+  /** Who reads. */
+  person: string;
+  view: View;
+  locale: Locale;
+}
+
+const { page, versions, names, person, view, locale } = Astro.props;
+const t = translator(locale);
+const own = { text: view.text, season: view.season };
+const back = editorHref(page.key, Astro.url, own);
+
+/** The most parts a line names. */
+const NAMED = 3;
+const parts = (blocks: Parameters<typeof partName>[1][]): string => {
+  const all = [...new Set(blocks.map((block) => partName(t, block, locale)))];
+  return all.length > NAMED
+    ? `${all.slice(0, NAMED).join(', ')}…`
+    : new Intl.ListFormat(locale, { type: 'conjunction' }).format(all);
+};
+function told({ draft, by, what }: Version): string[] {
+  if (what.kind === 'first') return [t('website.version.first')];
+  if (what.kind === 'same') return [t('website.version.same')];
+  const changed =
+    what.kind === 'order'
+      ? t('website.version.order')
+      : what.changed.length === 0
+        ? undefined
+        : parts([...what.changed]);
+  const removed = what.kind === 'parts' && what.removed.length > 0 ? parts([...what.removed]) : '';
+  const name = by === undefined ? undefined : names?.get(by);
+  const lines: string[] = [];
+  if (changed !== undefined) {
+    lines.push(
+      draft || by === undefined
+        ? t('website.version.changed', { what: changed })
+        : by.toLowerCase() === person.toLowerCase()
+          ? t('website.version.you', { what: changed })
+          : name !== undefined
+            ? t('website.version.named', { name, what: changed })
+            : t('website.version.colleague', { what: changed }),
+    );
+  }
+  if (removed !== '') lines.push(t('website.version.removed', { what: removed }));
+  return lines;
+}
+---
+
+<div class="wb-head">
+  <h2 id="panel-title" tabindex="-1">
+    {t('website.versions')}
+  </h2>
+  <a class="wb-close" href={back} aria-label={t('website.close')} title={t('website.close')}>
+    <Icon name="x" size={20} />
+  </a>
+</div>
+{versions.length === 0 && <p class="se-hint">{t('website.version.none')}</p>}
+<ol class="wb-versions">
+  {versions.map((version) => {
+    const chosen = version.draft ? view.version === undefined : view.version === version.number;
+    const href = editorHref(page.key, Astro.url, {
+      ...own,
+      shows: 'versions',
+      version: version.draft ? undefined : version.number,
+    });
+    return (
+      <li data-chosen={chosen ? '' : undefined}>
+        <a href={href} aria-current={chosen ? 'true' : undefined}>
+          <strong id={`version-${String(version.number)}`}>
+            <Hour at={version.at} locale={locale} />
+          </strong>
+          {(version.draft || version.current) && (
+            <span class="wb-version-state">
+              {t(version.draft ? 'website.version.draft' : 'website.version.onSite')}
+            </span>
+          )}
+          {told(version).map((line) => (
+            <span>{line}</span>
+          ))}
+        </a>
+        {chosen && !version.draft && !(version.current && page.draft === null) && (
+          <form
+            method="post"
+            action={postHref(pagePath(page.key), Astro.url, {
+              ...own,
+              shows: 'versions',
+              version: version.number,
+            })}
+          >
+            <input type="hidden" name="action" value="restore" />
+            <input
+              type="hidden"
+              name="expected"
+              value={page.draft === null ? '' : String(page.draft.version)}
+            />
+            <input type="hidden" name="number" value={String(version.number)} />
+            <Action icon="undo" describedby={`version-${String(version.number)}`}>
+              {t('website.restore.button')}
+            </Action>
+          </form>
+        )}
+      </li>
+    );
+  })}
+</ol>

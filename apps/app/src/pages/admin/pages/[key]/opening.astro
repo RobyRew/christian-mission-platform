@@ -1,0 +1,112 @@
+---
+/**
+ * Where the words and the picture of the season that open Home are posted (docs/slices/P1-22.md, 3.8, "Home's opening",
+ * and section 7, question 3), behind `content.manage` for the organisation. An Editor changes this part of a season and
+ * nothing more of it: which acts are taken, and for which season, is asked by src/components/page-editor/opening.ts.
+ *
+ * Only Home has an opening of a season: every other key is 404. A form of words is answered here; a picture, and the use
+ * of one that was uploaded, by src/components/season-editor/hero.ts. Words that name a village, a team or a leader
+ * that is still a secret are asked about first, and are drawn as they were typed when the answer is no. After an act the
+ * browser is sent to the editor in Website; a refused one draws it here. A read of this address leads on to it.
+ */
+import EditorScreen from '../../../../components/page-editor/EditorScreen.astro';
+import NoPage from '../../../../components/page-editor/NoPage.astro';
+import { OPENING } from '../../../../components/page-editor/canvas-cards.ts';
+import {
+  type OpeningAnswer,
+  OpeningClash,
+  openingSeason,
+  preparesSeason,
+  saveOpening,
+  secretsSaid,
+} from '../../../../components/page-editor/opening.ts';
+import { keyOf, readWebsite } from '../../../../components/page-editor/read.ts';
+import { editorHref, viewOf } from '../../../../components/page-editor/view.ts';
+import { answerOf, keptFields } from '../../../../components/panel/question.ts';
+import { answerHero } from '../../../../components/season-editor/hero.ts';
+import { withdrawIfUnused } from '../../../../components/season-editor/media.ts';
+import { refusalOf } from '../../../../components/season-editor/refusal.ts';
+import { postedValues } from '../../../../components/staff/form.ts';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import { mediaTypeOf } from '../../../../upload.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const key = keyOf(Astro) === 'home' ? 'home' : undefined;
+const { locals, request, url } = Astro;
+const view = { ...viewOf(url), part: OPENING, shows: undefined, version: undefined };
+const asked = { season: view.season, prepares: preparesSeason(actor) };
+const where = { requestId: locals.requestId, page: 'content.opening' };
+const back = (more: Readonly<Record<string, string>> = {}): string =>
+  editorHref('home', url, view, more);
+
+/** What was typed, to be drawn again. */
+const typedIn = (form: URLSearchParams): NonNullable<OpeningAnswer['posted']> => ({
+  action: form.get('action') ?? '',
+  state: form.get('state') ?? '',
+  values: postedValues(form),
+});
+
+const refused: OpeningAnswer = {};
+/** The answer of the picture's own forms. */
+let hero: Response | undefined;
+if (key !== undefined && request.method === 'POST') {
+  const { pool } = locals.services();
+  let form: URLSearchParams | undefined;
+  try {
+    const sends = mediaTypeOf(request) === 'multipart/form-data';
+    form = sends ? undefined : await readForm(request.clone());
+    const said = form;
+    const { season, secrets } = await asStaff(pool, actor, 'content.manage', async (client) => {
+      const found = await openingSeason(client, asked);
+      return {
+        season: found,
+        secrets: said === undefined ? [] : await secretsSaid(client, said, found),
+      };
+    });
+    // Whoever may change the season writes under that permission, and everybody else as the one who edits the pages: the
+    // database then lets through the words and the picture of a season visitors see, and nothing more (`season_guard`).
+    const permission = asked.prepares(season.id) ? 'seasons.manage' : 'content.manage';
+    if (sends || form?.get('action') === 'use') {
+      hero = await answerHero(Astro, actor, season.id, {
+        route: '/admin/pages/[key]/opening',
+        permission,
+        back,
+      });
+    } else if (form !== undefined && (secrets.length > 0 || answerOf(form) === 'no')) {
+      refused.posted = typedIn(form);
+      if (secrets.length > 0) refused.secrets = { names: secrets, fields: keptFields(form) };
+    } else if (form !== undefined) {
+      const given = form;
+      const { done, removedHero } = await asStaff(pool, actor, permission, (client) =>
+        saveOpening(client, { ...asked, form: given, season: season.id }),
+      );
+      if (removedHero !== undefined) await withdrawIfUnused(pool, removedHero, locals.requestId);
+      locals.seeOther = back({ done });
+    }
+  } catch (error) {
+    const typed = form === undefined ? undefined : typedIn(form);
+    if (error instanceof OpeningClash) {
+      if (typed !== undefined) refused.posted = { ...typed, theirs: error.theirs ?? null };
+      Astro.response.status = 409;
+    } else {
+      refused.refusal = refusalOf(error, where);
+      // What was typed is drawn again whatever the save was refused for.
+      if (typed !== undefined) refused.posted = typed;
+    }
+  }
+} else if (key !== undefined) locals.seeOther = back();
+if (hero !== undefined) return hero;
+const leads = locals.seeOther !== undefined;
+const status = refused.posted?.theirs === undefined ? refused.refusal?.status : 409;
+const read = leads ? undefined : await readWebsite(Astro, key);
+if (read?.site !== undefined && status !== undefined) Astro.response.status = status;
+---
+
+{read !== undefined &&
+  (read.site === undefined ? (
+    <NoPage refusal={read.refusal} locale={locale} />
+  ) : (
+    <EditorScreen site={read.site} opening={refused} locale={locale} />
+  ))}

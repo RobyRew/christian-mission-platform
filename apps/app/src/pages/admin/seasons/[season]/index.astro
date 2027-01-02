@@ -7,8 +7,8 @@
  * A post is one action of src/components/season-editor/actions.ts with the version it was drawn with. The save of the
  * dates, the ages and the price is one action for all that was changed, in one transaction. After an action the
  * browser is sent back to its section with `?done=<action>`; a refused one draws that section here with its status and
- * what was typed (ruling 26). A hero the season stops using is withdrawn after the change has committed, unless
- * something else in public use names it (decision 16).
+ * what was typed (ruling 26). The words and the picture that open Home are no act of this address: they are written in
+ * Website (pages/admin/pages/[key]/opening.astro).
  */
 import { normalId } from '@platform/core/access/scopes';
 
@@ -18,6 +18,8 @@ import {
   performAction,
   sectionOf,
 } from '../../../../components/season-editor/actions.ts';
+import { isOpeningAct } from '../../../../components/page-editor/opening.ts';
+import { openingHref } from '../../../../components/page-editor/view.ts';
 import DatesScreen from '../../../../components/season-editor/DatesScreen.astro';
 import {
   loadSettingsPage,
@@ -25,7 +27,6 @@ import {
   type SettingsPage,
   type WebsitePage,
 } from '../../../../components/season-editor/load.ts';
-import { withdrawIfUnused } from '../../../../components/season-editor/media.ts';
 import {
   leadOn,
   readSection,
@@ -39,8 +40,9 @@ import { SETTINGS_PATH, WEBSITE_PATH } from '../../../../components/season-edito
 import { refusalOf } from '../../../../components/season-editor/refusal.ts';
 import SettingsFrame from '../../../../components/season-editor/SettingsFrame.astro';
 import WebsiteScreen from '../../../../components/season-editor/WebsiteScreen.astro';
-import { postedValues } from '../../../../components/staff/form.ts';
+import { postedValues, UnknownAction } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
+import { sees } from '../../../../panel/nav.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 
 export const prerender = false;
@@ -56,6 +58,9 @@ const { pool } = Astro.locals.services();
 /** The parts of the page this address had that are in the section of the website now. */
 const WEBSITE_PARTS = new Set(['name', 'contacts', 'words', 'hero', 'pictures']);
 
+/** Those of them that are written in the editor of Home now. */
+const OPENING_PARTS = new Set(['words', 'hero']);
+
 let form: URLSearchParams | undefined;
 let dates: SectionRead<SettingsPage> | undefined;
 let website: SectionRead<WebsitePage> | undefined;
@@ -63,13 +68,12 @@ let missing: SectionRead<null> | undefined;
 if (Astro.request.method === 'POST') {
   try {
     form = await readForm(Astro.request);
+    // The words and the picture that open Home are written in Website alone.
+    if (isOpeningAct(form.get('action') ?? '')) throw new UnknownAction();
     const parsed: ParsedAction = parseAction(form);
     const outcome = await asStaff(pool, actor, 'seasons.manage', (client) =>
       performAction(client, id, parsed),
     );
-    if (outcome.removedHero !== undefined) {
-      await withdrawIfUnused(pool, outcome.removedHero, Astro.locals.requestId);
-    }
     const path = sectionOf(outcome.done) === 'website' ? WEBSITE_PATH : SETTINGS_PATH;
     Astro.locals.seeOther = withQuery(path, Astro.url, { ...said, done: outcome.done });
   } catch (error) {
@@ -104,7 +108,11 @@ if (Astro.request.method === 'POST') {
     sectionOf(done) === 'website' ||
     // A picture's own route says what it did as `hero.use` or `pictures.add`, a part is asked for by its name.
     WEBSITE_PARTS.has((done ?? query.get('open') ?? '').split('.')[0] ?? '');
-  Astro.locals.seeOther = leadOn(Astro.url, website ? WEBSITE_PATH : SETTINGS_PATH, said);
+  const opening =
+    OPENING_PARTS.has(query.get('open') ?? '') && sees(actor, '/website/[key]', { key: 'home' });
+  Astro.locals.seeOther = opening
+    ? openingHref(Astro.url, id)
+    : leadOn(Astro.url, website ? WEBSITE_PATH : SETTINGS_PATH, said);
 } else {
   missing = await readSection(Astro, actor, {
     season: id,

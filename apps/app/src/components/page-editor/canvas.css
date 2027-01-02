@@ -1,0 +1,139 @@
+/**
+ * The page in the frame of the page editor (docs/slices/P1-23.md, section 4, Website): Tailwind, the theme and the page's
+ * own rules as the public site has them, read from the components both services draw a page with; and the cards the parts
+ * of the page lie on, which are the editor's. `cv-` names what is the editor's own.
+ */
+@import 'tailwindcss' source(none);
+@import '@platform/ui/theme.css';
+@import '@platform/home/pages/page.css';
+
+@source '../../../../../packages/ui/src/components';
+@source '../../../../../packages/content/src/components';
+@source '../../../../../packages/content/src/section.ts';
+@source '../../../../../packages/home/src/components';
+@source '../../../../../packages/home/src/pages';
+@source './CanvasBlock.astro';
+
+/* The ground is the well of the editor, which the frame stands in. */
+.cv {
+  margin: 0;
+  padding: 0.25rem;
+  background: var(--mp-well);
+}
+
+.cv-page {
+  display: grid;
+  gap: 0.875rem;
+}
+
+/*
+ * A part of the page on its card. The distances the page sets between its parts, and the gutter at its sides, are the
+ * card's here: each part begins at the card's edge, on the card's own colour. A drawing that reaches past the column
+ * stays on the card.
+ */
+.cv-part {
+  --gutter: 0rem;
+  --mp-section: 0rem;
+  --ground: var(--mp-sheet);
+  --color-ground: var(--mp-sheet);
+
+  position: relative;
+  min-width: 0;
+  padding: 1rem;
+  border-radius: 1.125rem;
+  background: var(--mp-sheet);
+  box-shadow: inset 0 0 0 0.0625rem var(--hair-soft);
+  overflow: clip;
+  scroll-margin-block: 1rem;
+}
+
+.cv-part--moves {
+  padding: 1.125rem 1.25rem 1.25rem 2.875rem;
+}
+
+.cv-part[data-open] {
+  box-shadow: inset 0 0 0 0.15625rem var(--ink);
+}
+
+/* The line before the first section of a part and the empty space round its sections are the card's own edge here. */
+.cv-part[inert] > :first-child,
+.cv-part > [inert] > :first-child,
+.cv-part > [inert] > :first-child > section:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.cv-part[inert] > :last-child,
+.cv-part > [inert] > :last-child,
+.cv-part > [inert] > :last-child > section:last-child {
+  padding-block-end: 0;
+}
+
+/* The link that opens the part lies over all of it, so nothing of the page itself is pressed. */
+.cv-press {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.cv-press:focus-visible {
+  outline: 0.1875rem solid var(--ink);
+  outline-offset: -0.1875rem;
+}
+
+@media (hover: hover) {
+  .cv-part:not([data-open]):has(.cv-press:hover) {
+    box-shadow: inset 0 0 0 0.125rem var(--hair);
+  }
+}
+
+.cv-grip {
+  position: absolute;
+  inset-block-start: 1.375rem;
+  inset-inline-start: 0.875rem;
+  color: var(--ink-3);
+  visibility: hidden;
+}
+
+.cv-name {
+  margin: 0 0 0.25rem;
+  color: var(--ink);
+  font-size: 1.375rem;
+  font-weight: 680;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+}
+
+.cv-empty {
+  margin: 0;
+  color: var(--rw-warn);
+  font-size: 0.875rem;
+}
+
+.cv-filled {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+/* The handle is taken where the editor is told of it (./frame.ts), over the link that opens the part. */
+[data-grips] .cv-grip {
+  z-index: 1;
+  visibility: visible;
+  cursor: grab;
+  touch-action: none;
+}
+
+[data-grips] .cv-grip::before {
+  content: '';
+  position: absolute;
+  inset: -0.75rem;
+}
+
+.cv-part[data-held] {
+  opacity: 0.5;
+}
+
+.cv-part[data-over] {
+  box-shadow: inset 0 0 0 0.1875rem var(--mp-brand);
+}

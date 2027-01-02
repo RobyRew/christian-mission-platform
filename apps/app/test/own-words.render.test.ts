@@ -93,6 +93,7 @@ function sent(status: Testimonial['status'], more: Partial<Testimonial> = {}): T
     photo: null,
     status,
     consent: null,
+    namesPlace: false,
     publishedAt: null,
     version: 4,
     createdAt: new Date('2027-08-20T10:00:00Z'),

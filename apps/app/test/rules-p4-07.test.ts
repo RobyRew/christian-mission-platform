@@ -18,7 +18,7 @@ import type pg from 'pg';
 import { offersNotice } from '../src/components/events/load.ts';
 import { switchNotice } from '../src/components/notifications/notices.ts';
 import { withSessionFactor } from '../src/components/portal/load.ts';
-import { galleryItemPath, GALLERY_PATH } from '../src/components/showcase/paths.ts';
+import { picturePath, PICTURES_PATH } from '../src/components/showcase/paths.ts';
 import { UnknownAction } from '../src/components/staff/form.ts';
 import {
   MOST_PICTURES,
@@ -328,7 +328,7 @@ describe('takePictures', () => {
 // The upload route
 // ---------------------------------------------------------------------------------------------------------
 
-describe('the gallery upload route sends one picture to its item page and several to the waiting tab', () => {
+describe('the gallery upload route sends one picture to its record and several to the library', () => {
   /** The coordinator of the organisation of the harness, who manages the content. */
   const ACTOR = ((): Actor => {
     const persona = PERSONAS.find((each) => each.name === 'coordinator of the organisation');
@@ -369,23 +369,24 @@ describe('the gallery upload route sends one picture to its item page and severa
     return await uploadRoute(context);
   }
 
-  test('one picture leads to its item page, to write its alternative text', async () => {
+  test('one picture leads to its record, to write its words', async () => {
     const answer = await answerFor(1);
 
     expect(answer.status).toBe(303);
     const to = new URL(answer.headers.get('Location') ?? '', 'https://app.example.org');
-    expect(to.pathname).toBe(galleryItemPath('item-of-asset-1'));
+    expect(to.pathname).toBe(picturePath('item-of-asset-1'));
     expect(to.searchParams.get('done')).toBe('gallery.upload');
     expect(to.searchParams.has('view')).toBe(false);
   });
 
-  test('several pictures lead to the gallery waiting tab', async () => {
+  test('several pictures lead to the library, where they wait', async () => {
     const answer = await answerFor(3);
 
     expect(answer.status).toBe(303);
     const to = new URL(answer.headers.get('Location') ?? '', 'https://app.example.org');
-    expect(to.pathname).toBe(GALLERY_PATH);
+    expect(to.pathname).toBe(PICTURES_PATH);
     expect(to.searchParams.get('done')).toBe('gallery.uploadMany');
-    expect(to.searchParams.get('view')).toBe('waiting');
+    // What is not on the site is the first view of the library, which no address names.
+    expect(to.searchParams.has('view')).toBe(false);
   });
 });

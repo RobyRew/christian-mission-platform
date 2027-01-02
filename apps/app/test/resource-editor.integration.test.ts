@@ -1831,7 +1831,7 @@ describe('29. the 31st upload of a person in ten minutes is 429', () => {
     expect(headerOf(refused, 'retry-after')).toMatch(/^[1-9][0-9]*$/);
     // The control: the same post of Ana, who has uploads left, is read and answered by the page's editor.
     const read = redirectOf(await postUpload(ana, path, multipart(fields, png)));
-    expect(read.pathname).toBe('/admin/pages/privacy');
+    expect(read.pathname).toBe('/website/privacy');
     expect(read.searchParams.get('error')).toMatch(/^upload\./);
     expect(await stateOf()).toEqual(before);
   });

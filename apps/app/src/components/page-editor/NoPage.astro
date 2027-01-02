@@ -1,0 +1,39 @@
+---
+/** What the page editor answers in the place of a page it cannot draw: why, and the way to the list of the pages. */
+import { type Locale, translator } from '@platform/i18n';
+
+import One from '../../layouts/One.astro';
+import { staffRequest } from '../../staff.ts';
+import Action from '../panel/Action.astro';
+import { withQuery } from '../staff/paths.ts';
+
+import { WEBSITE_PATH } from './paths.ts';
+import type { Refusal } from './refusal.ts';
+import '../staff/editor.css';
+
+interface Props {
+  refusal: Refusal;
+  locale: Locale;
+}
+
+const { refusal, locale } = Astro.props;
+const { actor } = staffRequest(Astro);
+const t = translator(locale);
+const says =
+  refusal.kind === 'not_allowed'
+    ? t('content.refused.not_allowed')
+    : refusal.kind === 'failed'
+      ? t('error.server.text')
+      : t('content.refused.not_found');
+---
+
+<One title={t('panel.place.website')} place={WEBSITE_PATH} actor={actor} locale={locale}>
+  <div class="se-alert" role="alert">
+    <p>{says}</p>
+  </div>
+  {refusal.kind === 'not_found' && (
+    <p>
+      <Action href={withQuery(WEBSITE_PATH, Astro.url)}>{t('website.pages')}</Action>
+    </p>
+  )}
+</One>

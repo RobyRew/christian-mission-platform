@@ -546,14 +546,25 @@ function seasonPage(season: string): string {
   return `/admin/seasons/${season}`;
 }
 
-/** The section of the season's settings its picture is chosen in (docs/slices/P1-23.md, sections 4 and 5). */
+/**
+ * The opening of Home in the editor of the site, where the picture of a season is chosen (docs/slices/P1-22.md, 3.8). It is
+ * the same picture in every state, and the time between two seasons has one of its own.
+ */
 function websitePage(season: string): string {
-  return `/season/website?season=${season}`;
+  return `/website/home?part=opening&state=announced&season=${season}`;
 }
 
-/** The section and the season an address leads to, without the rest of it. */
+/** Where its forms are posted, for `season`. */
+function openingPost(season: string): string {
+  return `/admin/pages/home/opening?part=opening&state=announced&season=${season}`;
+}
+
+/** The part and the season an address leads to, without the rest of it. */
 function placeOf(location: URL): string {
-  return `${location.pathname}?season=${location.searchParams.get('season') ?? ''}`;
+  const said = ['part', 'state', 'season'].map(
+    (name) => `${name}=${location.searchParams.get(name) ?? ''}`,
+  );
+  return `${location.pathname}?${said.join('&')}`;
 }
 
 function view(cookie: string, path: string): Promise<Answer> {
@@ -764,8 +775,7 @@ async function storedPicture(
 
 /**
  * The forms of the season's website (`&asset=<id>`, and `extra` after it) that post `hero.use`: the action
- * named `hero.use`, or `use` posted to the hero's own route (`/admin/seasons/[season]/hero`), which is how
- * the page draws it.
+ * named `hero.use`, or `use` posted to the opening's own route, which is how the page draws it, with a button to press.
  */
 async function heroUseForms(
   cookie: string,
@@ -776,11 +786,12 @@ async function heroUseForms(
   const page = `${websitePage(season)}&asset=${asset}${extra}`;
   const drawn = await view(cookie, page);
   expect(drawn.status).toBe(200);
-  const heroRoute = `${seasonPage(season)}/hero`;
+  const [heroRoute] = openingPost(season).split('?');
   return formsOf(drawn.text).filter(
     (form) =>
-      form.action === 'hero.use' ||
-      (form.action === 'use' && targetOf(form, page).split('?')[0] === heroRoute),
+      form.controls.some((control) => control.tag === 'button') &&
+      (form.action === 'hero.use' ||
+        (form.action === 'use' && targetOf(form, page).split('?')[0] === heroRoute)),
   );
 }
 
@@ -935,7 +946,7 @@ afterAll(async () => {
 function headOf(season: string, headers: Record<string, string>): string {
   const { host } = new URL(app.origin);
   const lines = [
-    `POST ${seasonPage(season)}/hero HTTP/1.1`,
+    `POST ${openingPost(season)} HTTP/1.1`,
     `Host: ${host}`,
     `Cookie: ${ana}`,
     `Origin: ${app.origin}`,
@@ -1204,9 +1215,16 @@ describe('27. on a draft, an upload sets the hero and publishes nothing', () => 
 let samsPicture: string;
 
 describe('28. the 31st upload in ten minutes by one person is 429 with Retry-After', () => {
+  // Whoever edits the site chooses this picture; Sam coordinates a season, and is an Editor for this one test.
+  let editor: string;
+  beforeAll(async () => {
+    editor = await grantEditor();
+  });
+  afterAll(() => revokeAssignment(editor));
+
   test("Sam's 31st upload is 429 with Retry-After; Ana's next one is not", async () => {
-    const started = Date.now();
     const { form, path } = await uploadForm(sam, SEASON_A);
+    const started = Date.now();
     const body = multipart(fieldsOf(form), {
       field: fileFieldOf(form),
       name: 'example-sam.png',
@@ -2091,7 +2109,20 @@ async function grantSeasonCoordinator(season: string): Promise<string> {
   return id;
 }
 
-/** Revokes the assignment `grantSeasonCoordinator` made, as a System Admin revokes one. */
+/** Gives Sam the Editor's role. Returns the assignment's id. */
+async function grantEditor(): Promise<string> {
+  const id = randomUUID();
+  await withClient(database.urls.admin, (client) =>
+    client.query(
+      `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
+       values ($1, $2, 'editor', 'org', $3, $4, true)`,
+      [id, SAM_PERSON, ANA_PERSON, 'Example: the pictures of the site'],
+    ),
+  );
+  return id;
+}
+
+/** Revokes the assignment `grantSeasonCoordinator` or `grantEditor` made, as a System Admin revokes one. */
 async function revokeAssignment(id: string): Promise<void> {
   await withClient(database.urls.admin, (client) =>
     client.query(
@@ -2164,7 +2195,7 @@ async function readyPicture(width: number, height: number, name: string): Promis
  */
 async function useHeroPostedByHand(season: string, asset: string): Promise<Answer> {
   const { version } = await seasonRow(season);
-  return postForm(ana, `${seasonPage(season)}/hero`, [
+  return postForm(ana, openingPost(season), [
     ['action', 'use'],
     ['asset', asset],
     ['expected', String(version)],

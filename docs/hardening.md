@@ -128,16 +128,15 @@ gone. Its rules as they hold now:
 
 ### P1-18 — the pages moved into the panel (pages, resources, inbox, questions)
 
-- The preview without ?revision= shows the draft if one exists, else the current revision, else 404; an out-of-form revision is still 404: components/page-editor/preview-read.ts defaultRevisionOf + pages/admin/pages/[key]/preview.astro
-- The preview without ?lang= is drawn in the request's language; lang outside en/ro/es is 404: pages/admin/pages/[key]/preview.astro
-- The page preview's band links (editor, history) and phone back link carry the editor language from ?editor=: pages/admin/pages/[key]/preview.astro (backPath)
+- The preview of a page is the page in its editor since P1-23: pages/admin/pages/[key]/preview.astro leads on to /website/[key], ?revision= as the version that is looked at (an out-of-form one is left out), ?lang= as the language that is written in, ?editor= as the language of the editor
+- The page in the frame shows the version asked for, else the draft, else the page as visitors have it; a version the page has not, and one out of form, is 404: components/page-editor/canvas-read.ts + pages/admin/pages/[key]/canvas.astro
 - The questions preview's phone back link leads to the version in the editor's language: pages/admin/seasons/[season]/questions/[version]/preview.astro
 - The inbox toolbar shows 'Show all messages' while a filter is on, or on an empty page beyond the last: pages/admin/inbox/index.astro offersAll
 - The message page's h1 and title name the kind only; the .in-title line names the visitor: pages/admin/inbox/[id].astro
 - Inbox and resource tables draw as cards below 1024 px (64rem): components/inbox/inbox.css, components/resource-editor/editor.css
 - One primary per screen: Publish on the page editor with a draft, open-draft without one; Publish or else Save on a resource; New resource on the list; Add route on routes: the respective pages
 - The questions publish is primary only when the draft changed: components/form-builder/QuestionsScreen.astro
-- The trail names: page name under /admin/pages/[key], resource title under /admin/resources/[resource], season name and 'Version N' under questions: the respective pages' names prop
+- The trail names: resource title under /admin/resources/[resource], season name and 'Version N' under questions: the respective pages' names prop
 
 ### P1-14 part 2c — notices and the template editor
 
@@ -1523,3 +1522,32 @@ browser.
   out the post of a Director wrote a rate (0103_rate_writer.sql narrows the function).
 - It gives the context of the person themselves now, which names no permission. A rule of the database that asks the
   name alone refuses them, whether or not it asks for the place as well.
+
+## The page in our own frame (2027-01-02)
+
+Every answer of both services says `frame-ancestors 'none'`. One address of `app` says `'self'` in its place:
+`/admin/pages/[key]/canvas`, the page of the site as visitors will see it, which the page editor shows between the list and
+the fields (`docs/slices/P1-23.md`, section 4, Website). It is the site's markup with the site's own style sheet, and two
+style sheets in one document change each other, so it is a document of its own. The policy of each address is chosen in
+`policyOf` of `apps/app/src/middleware.ts` (`framedByOwn` and `framesOwn` of `packages/core/src/http/headers.ts`).
+
+- **Who is answered.** `content.manage` for the organisation, the guard of the editor: 401 for a visitor, and 403 for
+  everybody else. An answer that is not the page (a refusal, a 404, a failure) keeps `frame-ancestors 'none'`.
+- **Who may frame it.** This service alone. The pages that hold the frame (`/website`, `/website/[key]`, and the two
+  addresses its forms post to) have `'self'` in `frame-src`; no other page has it, and these four are framed by nobody.
+- **What it may do.** Its policy has `'none'` for `script-src`, `connect-src`, `form-action` and `frame-src`, and the
+  frame's `sandbox` allows no scripts, no forms and no new windows. None of the site's scripts is in it, so nothing of it
+  sends or counts. `web` counts the visits of a page where it answers it
+  (`apps/web/src/page-visits.ts`), and the frame asks `web` for nothing.
+- **What a press does.** What a part holds is `inert`; over each part lies one link that opens that part in the editor.
+  The sandbox lets the frame move the page around it by a press of the person alone
+  (`allow-top-navigation-by-user-activation`), and every address it leads to is the editor's own.
+- **Why `allow-same-origin`.** After a save the editor's script, outside the frame, puts the part that changed into the
+  frame and keeps where it was scrolled to. The frame runs no script that could use the origin the other way.
+- **Its pictures** come from the private route of the pages (`/admin/pages/files/...`), under the same permission, and only
+  three kinds of them: a picture that a revision of a page uses, one the reader sent and has not used yet, and the
+  picture of the opening of a season visitors were told of, or that the reader prepares. Every other is a 404, so the id
+  of a picture tells nobody of a season that is still a draft.
+
+Held by `packages/core/src/http/framed-page.test.ts`, `apps/app/test/page-canvas.render.test.ts`, over HTTP by
+`apps/app/test/page-editor.integration.test.ts`, and in a browser by `tests/e2e/specs/security-base.spec.ts`.

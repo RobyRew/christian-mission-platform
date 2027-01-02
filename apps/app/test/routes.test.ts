@@ -251,7 +251,6 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission', POST: 'permission' },
       page: true,
     },
-    { path: '/admin/seasons/[season]/hero', methods: { POST: 'permission' }, page: false },
     {
       path: '/admin/seasons/[season]/files/[asset]/[width].[format]',
       methods: { GET: 'permission' },
@@ -292,6 +291,18 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/pages/[key]/upload', methods: { POST: 'permission' }, page: false },
     { path: '/admin/pages/[key]/preview', methods: { GET: 'permission' }, page: true },
     { path: '/admin/pages/[key]/history', methods: { GET: 'permission' }, page: true },
+    // docs/slices/P1-23.md, section 4: the place Website, whose posts stay above; the page in the editor's frame, the
+    // save while somebody types, and the opening of Home (docs/slices/P1-22.md, 3.8 and question 3).
+    { path: '/website', methods: { GET: 'permission' }, page: true },
+    { path: '/website/[key]', methods: { GET: 'permission' }, page: true },
+    { path: '/website/visits', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/pages/[key]/canvas', methods: { GET: 'permission' }, page: false },
+    { path: '/admin/pages/[key]/save', methods: { POST: 'permission' }, page: false },
+    {
+      path: '/admin/pages/[key]/opening',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
     {
       path: '/admin/pages/files/[asset]/[width].[format]',
       methods: { GET: 'permission' },
@@ -747,7 +758,17 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission', POST: 'permission' },
       page: false,
     },
-    { path: '/admin/gallery', methods: { GET: 'permission' }, page: true },
+    // Since docs/slices/P1-23.md, section 4, both are views of the place Website, which post at the addresses before;
+    // the list of pictures takes one, which puts several on the site (docs/slices/P1-22.md, repair 32).
+    { path: '/website/testimonials', methods: { GET: 'permission' }, page: true },
+    { path: '/website/testimonials/[testimonial]', methods: { GET: 'permission' }, page: true },
+    { path: '/website/pictures', methods: { GET: 'permission' }, page: true },
+    { path: '/website/pictures/[item]', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/gallery',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
     { path: '/admin/gallery/upload', methods: { POST: 'permission' }, page: false },
     {
       path: '/admin/gallery/[item]',
@@ -945,7 +966,6 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/seasons/[season]', 'POST'],
       ['/admin/seasons/[season]/state', 'GET'],
       ['/admin/seasons/[season]/state', 'POST'],
-      ['/admin/seasons/[season]/hero', 'POST'],
       ['/admin/seasons/[season]/files/[asset]/[width].[format]', 'GET'],
       // docs/slices/P1-21.md, "The staff's part".
       ['/admin/seasons/[season]/pictures', 'POST'],
@@ -988,7 +1008,15 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/pages/[key]/upload', 'POST'],
       ['/admin/pages/[key]/preview', 'GET'],
       ['/admin/pages/[key]/history', 'GET'],
+      ['/admin/pages/[key]/canvas', 'GET'],
+      ['/admin/pages/[key]/save', 'POST'],
+      // The opening of Home writes a season, and holds the guard of the pages: nothing else of a season is reached by
+      // it (docs/slices/P1-22.md, question 3; packages/db/migrations/0107_page_visits.sql).
+      ['/admin/pages/[key]/opening', 'GET'],
+      ['/admin/pages/[key]/opening', 'POST'],
       ['/admin/pages/files/[asset]/[width].[format]', 'GET'],
+      ['/website', 'GET'],
+      ['/website/[key]', 'GET'],
     ] as const;
     for (const [path, method] of routes) {
       const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[

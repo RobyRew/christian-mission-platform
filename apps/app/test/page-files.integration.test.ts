@@ -1,9 +1,10 @@
 /**
  * Acceptance tests 34 and 35 of docs/slices/P1-04.md (part 2) with the lead's rulings on the upload, the
- * preview and the private files of pages (33, 34, 35, 41, 43 and 44), with the cases ruling 52 asked for (a
- * replaced picture's alternative text and decorative mark, and an image deleted again when the draft changed
- * between the route's first read and its save): over HTTP against the built service, on a migrated and
- * seeded database of the file's own.
+ * preview and the private files of pages (33, 34, 35, 41, 43 and 44). docs/slices/P1-23.md, section 4, puts the page
+ * itself in the editor's frame in the place of the preview, and the upload form beside the fields of the part that is
+ * open. With the cases ruling 52 asked for: a replaced picture's alternative text and decorative mark, and an image
+ * deleted again when the draft changed between the route's first read and its save. Over HTTP against the built service,
+ * on a migrated and seeded database of the file's own.
  *
  * The routes are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -18,7 +19,7 @@
  *
  * The drafts the tests start from are written by the cluster's superuser through the store of
  * `packages/content` (`openDraft`, `saveDraft`), as an editor's actions would write them: these tests are
- * about the upload, the preview and the files route, not the editor's other actions. The upload forms are
+ * about the upload, the page in its frame and the files route, not the editor's other actions. The upload forms are
  * read from the editor as drawn, and posted as a browser would post them.
  *
  * The service runs no worker: the file makes a picture's variants itself with `processAsset` of
@@ -62,6 +63,7 @@ import { processAsset } from '../../../packages/media/src/process.ts';
 import { privateFileHeaders } from '../../../packages/media/src/serve.ts';
 import { directoryStore, type MediaStores } from '../../../packages/media/src/store.ts';
 import { acceptUpload } from '../../../packages/media/src/upload.ts';
+import { createSeason, setHeroAsset } from '../../../packages/season/src/store.ts';
 import { brokenPng, orientedJpeg, plainPng } from '../../../packages/media/test/support/images.ts';
 import { createAuth } from '../src/session.ts';
 import { loadSettings } from '../src/settings.ts';
@@ -603,7 +605,12 @@ let ana: string;
 let sam: string;
 
 function editorPath(key: string): string {
-  return `/admin/pages/${key}`;
+  return `/website/${key}`;
+}
+
+/** The editor of `key` with the fields of `block` open. */
+function partPath(key: string, block: string): string {
+  return `${editorPath(key)}?part=${block}`;
 }
 
 function uploadPath(key: string): string {
@@ -751,33 +758,32 @@ async function markHeroPicture(marks: Omit<Picture, 'asset'>): Promise<Picture> 
 // The upload form, read from the editor
 // ---------------------------------------------------------------------------------------------------------
 
-/** The upload forms of the editor of `key` as `cookie`'s person sees it, opened with `query`. */
-async function uploadForms(
-  cookie: string,
-  key: PageKey,
-  query = '',
-): Promise<{ forms: Form[]; page: string; markup: string }> {
-  const page = `${editorPath(key)}${query}`;
-  const drawn = await view(cookie, page);
-  expect(drawn.status, `the read of ${page} before the upload`).toBe(200);
-  const forms = formsOf(drawn.text).filter(
-    (each) => each.attributes.get('enctype')?.toLowerCase() === 'multipart/form-data',
-  );
-  return { forms, page, markup: drawn.text };
-}
-
-/** The upload form of `block`'s picture in the editor of `key`, and the path it posts to. */
+/**
+ * The upload form of `block`'s picture, beside the fields of that part in the editor of `key` as `cookie`'s person sees
+ * it, and the path it posts to. The file is chosen in the row of the picture, which names this form by `form`.
+ */
 async function uploadFormOf(
   cookie: string,
   key: PageKey,
   block: string,
   query = '',
 ): Promise<{ form: Form; path: string }> {
-  const { forms, page } = await uploadForms(cookie, key, query);
-  const form = forms.find((each) => each.controls.some((control) => control.value === block));
+  const page = `${partPath(key, block)}${query}`;
+  const drawn = await view(cookie, page);
+  expect(drawn.status, `the read of ${page} before the upload`).toBe(200);
+  const form = formsOf(drawn.text).find(
+    (each) =>
+      each.attributes.get('enctype')?.toLowerCase() === 'multipart/form-data' &&
+      each.controls.some((control) => control.value === block),
+  );
   if (form === undefined) {
     throw new Error(`The editor of ${key} has no upload form naming the block ${block}`);
   }
+  const id = form.attributes.get('id') ?? '';
+  const file = controlsOf(drawn.text).find(
+    (each) => each.attributes.get('type') === 'file' && each.attributes.get('form') === id,
+  );
+  if (file !== undefined) form.controls.push(file);
   return { form, path: targetOf(form, page) };
 }
 
@@ -817,11 +823,19 @@ function replaced(form: Form, from: string, to: string): [string, string][] {
   );
 }
 
-/** The form's fields with the field `expected` set to `version`. */
-function withExpected(fields: readonly [string, string][], version: number): [string, string][] {
-  return fields.map(([name, value]): [string, string] =>
-    name === 'expected' ? [name, String(version)] : [name, value],
-  );
+/**
+ * The form's fields with the field `expected` set to `version`, and without the mark of the part, which a save is held
+ * to in the place of the version (docs/slices/P1-22.md, repair 31).
+ */
+function withExpected(
+  fields: readonly [string, string][],
+  version: number | string,
+): [string, string][] {
+  return fields
+    .filter(([name]) => name !== 'base')
+    .map(([name, value]): [string, string] =>
+      name === 'expected' ? [name, String(version)] : [name, value],
+    );
 }
 
 /** A multipart body of the form's fields and one file. */
@@ -1263,15 +1277,15 @@ describe('34. a JPEG is stored, the draft names it, and the editor shows it as p
   });
 
   test('the editor draws the pending picture as processing, and no longer once the worker has made its variants', async () => {
-    const pending = await view(ana, editorPath(UPLOAD_PAGE));
+    const pending = await view(ana, partPath(UPLOAD_PAGE, UPLOAD_HERO));
     expect(pending.status).toBe(200);
-    expect(textOf(pending.text)).toContain(t('content.picture.processing'));
+    expect(textOf(pending.text)).toContain(t('website.picture.pending'));
 
     expect(await processed(storedJpeg)).toBe('ready');
-    const ready = await view(ana, editorPath(UPLOAD_PAGE));
+    const ready = await view(ana, partPath(UPLOAD_PAGE, UPLOAD_HERO));
     expect(ready.status).toBe(200);
-    expect(textOf(ready.text)).not.toContain(t('content.picture.processing'));
-    expect(textOf(ready.text)).not.toContain(t('content.picture.failed'));
+    expect(textOf(ready.text)).not.toContain(t('website.picture.pending'));
+    expect(textOf(ready.text)).not.toContain(t('website.picture.failed'));
   });
 
   test('a picture whose processing failed is drawn as failed, with the upload form of its field', async () => {
@@ -1290,10 +1304,10 @@ describe('34. a JPEG is stored, the draft names it, and the editor shows it as p
     expect(broken).not.toBe(storedJpeg);
     expect(await processed(broken)).toBe('failed');
 
-    const drawn = await view(ana, editorPath(UPLOAD_PAGE));
+    const drawn = await view(ana, partPath(UPLOAD_PAGE, UPLOAD_HERO));
     expect(drawn.status).toBe(200);
-    expect(textOf(drawn.text)).toContain(t('content.picture.failed'));
-    expect(textOf(drawn.text)).not.toContain(t('content.picture.processing'));
+    expect(textOf(drawn.text)).toContain(t('website.picture.failed'));
+    expect(textOf(drawn.text)).not.toContain(t('website.picture.pending'));
     // The upload form of the hero's picture is still drawn.
     await uploadFormOf(ana, UPLOAD_PAGE, UPLOAD_HERO);
   });
@@ -1485,7 +1499,7 @@ describe('33. the redirects of the upload keep ?lang of the request', () => {
       UPLOAD_PAGE,
       UPLOAD_HERO,
       { bytes: await orientedJpeg(), name: 'example-ro.jpg', type: 'image/jpeg' },
-      { query: '?lang=ro' },
+      { query: '&lang=ro' },
     );
     expect(answer.status, answer.text.slice(0, 200)).toBe(303);
     const outcome = outcomeOf(answer);
@@ -1500,7 +1514,7 @@ describe('33. the redirects of the upload keep ?lang of the request', () => {
       UPLOAD_PAGE,
       UPLOAD_HERO,
       { bytes: GIF, name: 'example.gif', type: 'image/gif' },
-      { query: '?lang=es' },
+      { query: '&lang=es' },
     );
     expect(answer.status, answer.text.slice(0, 200)).toBe(303);
     const outcome = outcomeOf(answer);
@@ -1563,16 +1577,20 @@ describe('33. the 31st upload in ten minutes by one person is 429 with Retry-Aft
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// 35. The preview of a draft, in each language, with pictures from the private route
+// 35. The page in the editor's frame, in each language, with pictures from the private route
 // ---------------------------------------------------------------------------------------------------------
 
-/** The ready pictures of the preview's draft: the hero's and the portrait's. */
+/** The ready pictures of the draft that is drawn: the hero's and the portrait's. */
 let heroPicture: string;
 let portrait: string;
 
-function previewPath(key: string, revision: string, lang: string): string {
-  const query = new URLSearchParams({ revision, lang });
-  return `/admin/pages/${key}/preview?${query.toString()}`;
+/** The page `key` as the editor's frame shows it in `lang`: its draft, or the version `revision` names. */
+function canvasPath(key: string, revision: string, lang: string): string {
+  const query = new URLSearchParams({
+    text: lang,
+    ...(revision === 'draft' ? {} : { version: revision }),
+  });
+  return `/admin/pages/${key}/canvas?${query.toString()}`;
 }
 
 function filePath(asset: string, width: number | string, format: string): string {
@@ -1629,7 +1647,7 @@ async function expectServed(address: string, cookie: string = ana): Promise<void
   expect(answer.body.length, `the bytes of ${address}`).toBe(variant.bytes);
 }
 
-describe('35. the preview of a draft in each language shows its blocks with pictures from the private route', () => {
+describe('35. the page in the frame shows the blocks of a draft in each language with pictures from the private route', () => {
   beforeAll(async () => {
     heroPicture = await readyPicture(1000, 600, 'example-hero.png');
     portrait = await readyPicture(400, 400, 'example-portrait.png');
@@ -1659,30 +1677,29 @@ describe('35. the preview of a draft in each language shows its blocks with pict
   }, LONG_TIMEOUT);
 
   test.each(LANGUAGES)(
-    'lang=%s: 200, the blocks in that language, the band of the preview',
+    'text=%s: 200, the blocks in that language and in no other',
     async (lang) => {
-      const answer = await view(ana, previewPath(PREVIEW_PAGE, 'draft', lang));
+      const answer = await view(ana, canvasPath(PREVIEW_PAGE, 'draft', lang));
       expect(answer.status, answer.text.slice(0, 300)).toBe(200);
       expect(headerOf(answer, 'content-type')).toContain('text/html');
       const text = textOf(answer.text);
       for (const words of [WORDS.headline, WORDS.sentence, WORDS.body, WORDS.heading, WORDS.role]) {
         expect(text, `the ${lang} text of the draft`).toContain(words[lang]);
         for (const other of LANGUAGES.filter((each) => each !== lang)) {
-          expect(text, `the ${other} text in the ${lang} preview`).not.toContain(words[other]);
+          expect(text, `the ${other} text in the ${lang} page`).not.toContain(words[other]);
         }
       }
       expect(text).toContain(PERSON_NAME);
       expect(altsOf(answer.text)).toEqual(
         expect.arrayContaining([WORDS.heroAlt[lang], WORDS.portraitAlt[lang]]),
       );
-      if (lang === 'en') expect(text).toContain(t('content.preview.tag'));
     },
   );
 
   test.each(LANGUAGES)(
-    'lang=%s: every picture comes from the private route, both pictures of the draft drawn',
+    'text=%s: every picture comes from the private route, both pictures of the draft drawn',
     async (lang) => {
-      const answer = await view(ana, previewPath(PREVIEW_PAGE, 'draft', lang));
+      const answer = await view(ana, canvasPath(PREVIEW_PAGE, 'draft', lang));
       expect(answer.status).toBe(200);
       const addresses = pictureAddresses(answer.text);
       expect(addresses.length).toBeGreaterThan(0);
@@ -1696,8 +1713,8 @@ describe('35. the preview of a draft in each language shows its blocks with pict
     },
   );
 
-  test('every address the preview names is served by the files route with privateFileHeaders', async () => {
-    const answer = await view(ana, previewPath(PREVIEW_PAGE, 'draft', 'en'));
+  test('every address the page names is served by the files route with privateFileHeaders', async () => {
+    const answer = await view(ana, canvasPath(PREVIEW_PAGE, 'draft', 'en'));
     const addresses = [...new Set(pictureAddresses(answer.text))];
     expect(addresses.length).toBeGreaterThan(1);
     for (const address of addresses) await expectServed(address);
@@ -1713,27 +1730,27 @@ describe('35. the preview of a draft in each language shows its blocks with pict
     }
   });
 
-  test('the preview of a published revision by its number: the seed’s revision 1 of home, in English and in Romanian', async () => {
-    const english = await view(ana, previewPath('home', '1', 'en'));
+  test('a version by its number: the seed’s revision 1 of home, in English and in Romanian', async () => {
+    // Between two seasons the page opens with its own words.
+    const english = await view(ana, `${canvasPath('home', '1', 'en')}&state=none`);
     expect(english.status, english.text.slice(0, 300)).toBe(200);
     expect(textOf(english.text)).toContain('A summer that stays with you.');
-    const romanian = await view(ana, previewPath('home', '1', 'ro'));
+    const romanian = await view(ana, `${canvasPath('home', '1', 'ro')}&state=none`);
     expect(romanian.status).toBe(200);
     expect(textOf(romanian.text)).toContain('O vară care rămâne cu tine.');
     expect(textOf(romanian.text)).not.toContain('A summer that stays with you.');
   });
 });
 
-describe('35. the preview refuses a revision that does not exist, a revision out of form and a language not one of the three', () => {
+describe('35. the page in the frame refuses a version that does not exist and one out of form', () => {
   test('a revision that does not exist: 404', async () => {
     for (const [key, revision] of [
       ['home', '2'],
       ['home', '99'],
-      ['home', 'draft'],
-      [DISCARD_PAGE, 'draft'],
+      [DISCARD_PAGE, '99'],
     ] as const) {
-      const answer = await view(ana, previewPath(key, revision, 'en'));
-      expect(answer.status, `${key} revision=${revision}`).toBe(404);
+      const answer = await view(ana, canvasPath(key, revision, 'en'));
+      expect(answer.status, `${key} version=${revision}`).toBe(404);
     }
   });
 
@@ -1751,28 +1768,27 @@ describe('35. the preview refuses a revision that does not exist, a revision out
       'draft1',
       '99999999999999999999',
     ]) {
-      const answer = await view(ana, previewPath('home', revision, 'en'));
-      expect(answer.status, `revision=${JSON.stringify(revision)}`).toBe(404);
+      const answer = await view(ana, canvasPath('home', revision, 'en'));
+      expect(answer.status, `version=${JSON.stringify(revision)}`).toBe(404);
     }
   });
 
-  test('a language that is not one of the three: 404', async () => {
+  test('a language that is not one of the three is as if none was named', async () => {
     for (const lang of ['fr', 'de', 'xx', 'english']) {
-      const draft = await view(ana, previewPath(PREVIEW_PAGE, 'draft', lang));
-      expect(draft.status, `the draft with lang=${lang}`).toBe(404);
-      const published = await view(ana, previewPath('home', '1', lang));
-      expect(published.status, `revision 1 with lang=${lang}`).toBe(404);
+      const answer = await view(ana, canvasPath(PREVIEW_PAGE, 'draft', lang));
+      expect(answer.status, `the draft with text=${lang}`).toBe(200);
+      expect(textOf(answer.text), `the draft with text=${lang}`).toContain(WORDS.headline.en);
     }
   });
 
   test('30. a key that names no page: 404', async () => {
-    const answer = await view(ana, previewPath('no-such-page', 'draft', 'en'));
+    const answer = await view(ana, canvasPath('no-such-page', 'draft', 'en'));
     expect(answer.status).toBe(404);
   });
 
-  test('the controls of the refusals: the same addresses with a revision and a language that exist are 200', async () => {
-    expect((await view(ana, previewPath('home', '1', 'es'))).status).toBe(200);
-    expect((await view(ana, previewPath(PREVIEW_PAGE, 'draft', 'es'))).status).toBe(200);
+  test('the controls of the refusals: the same addresses with a version that exists are 200', async () => {
+    expect((await view(ana, canvasPath('home', '1', 'es'))).status).toBe(200);
+    expect((await view(ana, canvasPath(PREVIEW_PAGE, 'draft', 'es'))).status).toBe(200);
   });
 });
 
@@ -1780,28 +1796,37 @@ describe('35. the preview refuses a revision that does not exist, a revision out
 // 35. The files route refuses what no page revision uses, and what was not made
 // ---------------------------------------------------------------------------------------------------------
 
-describe('35. the files route answers only a variant of a picture some page revision uses', () => {
-  async function expectBare404(address: string, what: string): Promise<void> {
-    const answer = await view(ana, address);
+describe('35. the files route answers a picture of a page, of a season the reader sees, or of their own', () => {
+  async function expectBare404(address: string, what: string, cookie = sam): Promise<void> {
+    const answer = await view(cookie, address);
     expect(answer.status, what).toBe(404);
     expect(answer.body.length, `the body of the 404 of ${what}`).toBe(0);
   }
 
-  test('a ready picture no page revision uses: 404 without a body', async () => {
+  /** The address of the smallest variant of a picture. */
+  async function addressOf(id: string): Promise<string> {
+    const [variant] = (await assetOf(id)).variants;
+    if (variant === undefined) throw new Error('the picture has no variant');
+    return filePath(id, variant.width, variant.format);
+  }
+
+  test('a ready picture nothing names: 404 without a body, but for whoever uploaded it', async () => {
     const unused = await readyPicture(700, 450, 'example-unused.png');
     const asset = await assetOf(unused);
     for (const variant of asset.variants) {
+      const address = filePath(unused, variant.width, variant.format);
       await expectBare404(
-        filePath(unused, variant.width, variant.format),
+        address,
         `${String(variant.width)}.${variant.format} of a picture no revision uses`,
       );
+      // It waits like that for the opening of a season, and whoever sent it sees what they sent.
+      await expectServed(address);
     }
   });
 
   test('a picture a draft stopped using is no longer served (with a control while it used it)', async () => {
     const dropped = await readyPicture(660, 420, 'example-dropped.png');
-    const [variant] = (await assetOf(dropped)).variants;
-    if (variant === undefined) throw new Error('the picture has no variant');
+    const address = await addressOf(dropped);
     await writeDraft(DISCARD_PAGE, [
       {
         key: DISCARD_HERO,
@@ -1810,18 +1835,61 @@ describe('35. the files route answers only a variant of a picture some page revi
         picture: { asset: dropped, alt: { en: 'An example picture' } },
       },
     ]);
-    await expectServed(filePath(dropped, variant.width, variant.format));
+    await expectServed(address, sam);
     await writeDraft(DISCARD_PAGE, [
       { key: DISCARD_HERO, type: 'hero', headline: { en: 'Example dropped picture' } },
     ]);
-    await expectBare404(
-      filePath(dropped, variant.width, variant.format),
-      'a picture the draft dropped',
+    await expectBare404(address, 'a picture the draft dropped');
+  });
+
+  test('the picture of a season is an Editor’s once visitors are told of it, and before that of whoever prepares it', async () => {
+    const opening = await readyPicture(720, 430, 'example-opening.png');
+    const address = await addressOf(opening);
+    // Somebody else uploaded it: what each of the two gets here is not for having sent it.
+    await withClient(database.urls.admin, (client) =>
+      client.query('update media_asset set uploaded_by = null where id = $1', [opening]),
     );
+    const seasons: ActorContext = {
+      ...ANA_CONTEXT,
+      purpose: 'seasons.manage',
+      permissions: ['seasons.manage'],
+    };
+    const ofSeason = (season: string, asset: string | null, expected: number) =>
+      withContext(adminPool, { actor: seasons }, (client) =>
+        setHeroAsset(client, {
+          season,
+          asset,
+          alt: asset === null ? null : { en: 'An example picture' },
+          expected,
+        }),
+      );
+    const draft = await withContext(adminPool, { actor: seasons }, (client) =>
+      createSeason(client, {
+        slug: 'example-not-told',
+        name: { en: 'Example season nobody was told of' },
+        kind: 'mission',
+        timeZone: 'Europe/Madrid',
+      }),
+    );
+    const held = await ofSeason(draft.id, opening, draft.version);
+    await expectServed(address);
+    await expectBare404(address, 'the picture of a season nobody was told of');
+    await ofSeason(draft.id, null, held.version);
+
+    const { rows } = await withClient(database.urls.admin, (client) =>
+      client.query<{ id: string; version: number }>(
+        'select id, version from season where featured',
+      ),
+    );
+    const [shown] = rows;
+    if (shown === undefined) throw new Error('The seed shows no season');
+    const told = await ofSeason(shown.id, opening, shown.version);
+    await expectServed(address, sam);
+    await ofSeason(shown.id, null, told.version);
   });
 
   test('an id that names no asset, and a text that is no id: 404 without a body', async () => {
-    await expectBare404(filePath(NO_ASSET, 320, 'webp'), 'an id of nothing');
+    await expectBare404(filePath(NO_ASSET, 320, 'webp'), 'an id of nothing', ana);
     await expectBare404(filePath('not-an-id', 320, 'webp'), 'a text that is no id');
   });
 
@@ -1984,10 +2052,7 @@ describe('the upload: the rules the mutation check found no test to hold', () =>
       UPLOAD_HERO,
       { bytes: await orientedJpeg(), name: 'example-no-version.jpg', type: 'image/jpeg' },
       {
-        change: (_form, fields) =>
-          fields.map(([name, value]): [string, string] =>
-            name === 'expected' ? [name, 'version-one'] : [name, value],
-          ),
+        change: (_form, fields) => withExpected(fields, 'version-one'),
       },
     );
     await expectRefusedUpload(answer, UPLOAD_PAGE, 'stale');
@@ -2051,11 +2116,11 @@ describe('the upload: the rules the mutation check found no test to hold', () =>
   });
 });
 
-/** The page whose draft the band and the left-out block are read from. */
+/** The page whose draft the left-out block is read from. */
 const BAND_PAGE: PageKey = 'mission';
 const BAND_TEXT = 'bmissiontx1';
 const BAND_LEFT_OUT = 'bmissionlo1';
-/** The words of the block the band names as left out: a rich text whose body is no text in three languages. */
+/** The words of the block the editor names as left out: a rich text whose body is no text in three languages. */
 const LEFT_OUT_WORDS = 'Example words of a block left out';
 
 /** The page whose draft holds the season's variables and the apply action. */
@@ -2083,51 +2148,7 @@ function featuredName(lang: Language): string {
   return name;
 }
 
-/** The band of a preview: what it says, in order. */
-function bandOf(markup: string): string {
-  const band = /<section\b[^>]*class="pv-band"[^>]*>([\s\S]*?)<\/section>/i.exec(markup);
-  if (band === null) throw new Error('The preview draws no band');
-  return textOf(band[1] ?? '');
-}
-
-/** The blocks a preview draws, as text. */
-function pageOf(markup: string): string {
-  const start = markup.search(/<div\b[^>]*class="pv-page"/i);
-  if (start === -1) throw new Error('The preview draws no blocks');
-  return markup.slice(start);
-}
-
-/** When a revision of `key` was saved and published, as stored. */
-async function timesOf(
-  key: PageKey,
-  where: 'draft' | number,
-): Promise<{ updatedAt: Date; publishedAt: Date | null }> {
-  return withClient(database.urls.admin, async (client) => {
-    const result = await client.query<{ updated_at: Date; published_at: Date | null }>(
-      `select r.updated_at, r.published_at from page_revision r join page p on p.id = r.page_id
-        where p.key = $1 and ${where === 'draft' ? `r.status = 'draft'` : 'r.number = $2'}`,
-      where === 'draft' ? [key] : [key, where],
-    );
-    const [row] = result.rows;
-    if (row === undefined) throw new Error(`No revision ${String(where)} of ${key}`);
-    return { updatedAt: row.updated_at, publishedAt: row.published_at };
-  });
-}
-
-/** The links of the markup that name `hreflang`, as addresses against the service. */
-function languageLinks(markup: string): Map<string, URL> {
-  const links = new Map<string, URL>();
-  for (const match of markup.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
-    const attributes = attributesOf(match[1] ?? '');
-    const language = attributes.get('hreflang');
-    const href = attributes.get('href');
-    if (language !== undefined && href !== undefined)
-      links.set(language, new URL(href, app.origin));
-  }
-  return links;
-}
-
-describe('the preview: the rules the mutation check found no test to hold', () => {
+describe('the page in the frame: the rules the mutation check found no test to hold', () => {
   beforeAll(async () => {
     await writeDraft(BAND_PAGE, [
       {
@@ -2162,89 +2183,49 @@ describe('the preview: the rules the mutation check found no test to hold', () =
     ]);
   }, LONG_TIMEOUT);
 
-  test("34. the page's title names the page, and the band says Preview, then the revision and the language: a draft and a published revision", async () => {
-    const language = t('content.preview.language', { language: t('content.language.en') });
-    // The panel writes the page's title as its one `h1` (docs/panel.md); the band under it says the rest.
-    const headingOf = (markup: string): string =>
-      textOf(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(markup)?.[1] ?? '');
-
-    const draft = await view(ana, previewPath(BAND_PAGE, 'draft', 'en'));
-    expect(draft.status, draft.text.slice(0, 300)).toBe(200);
-    const { updatedAt } = await timesOf(BAND_PAGE, 'draft');
-    const draftTitle = t('content.preview.title', { page: t(`content.page.${BAND_PAGE}`) });
-    const draftLine = t('content.preview.draft', { time: utcText('en', updatedAt) });
-    expect(headingOf(draft.text)).toBe(draftTitle);
-    expect(bandOf(draft.text)).toMatch(
-      new RegExp(`^${escaped(t('content.preview.tag'))} ${escaped(draftLine)} `),
+  test('34. over a version stands the page with the hour it was published at, and over the draft nothing', async () => {
+    const at = new URLSearchParams({ show: 'versions', version: '1' }).toString();
+    const { rows } = await withClient(database.urls.admin, (client) =>
+      client.query<{ published_at: Date }>(
+        `select r.published_at from page_revision r join page p on p.id = r.page_id
+          where p.key = 'home' and r.number = 1`,
+      ),
     );
-    expect(bandOf(draft.text)).toContain(`${draftLine} ${language}`);
-
-    const published = await view(ana, previewPath('home', '1', 'en'));
-    expect(published.status).toBe(200);
-    const { publishedAt } = await timesOf('home', 1);
-    if (publishedAt === null) throw new Error('Revision 1 of home is not published');
-    const title = t('content.preview.title', { page: t('content.page.home') });
-    const line = t('content.preview.revision', {
-      number: '1',
-      time: utcText('en', publishedAt),
+    const [published] = rows;
+    if (published === undefined) throw new Error('Home has no version 1');
+    const said = t('website.band', {
+      page: t('content.page.home'),
+      date: utcText('en', published.published_at),
     });
-    expect(headingOf(published.text)).toBe(title);
-    expect(bandOf(published.text)).toMatch(
-      new RegExp(`^${escaped(t('content.preview.tag'))} ${escaped(line)} `),
-    );
-    expect(bandOf(published.text)).toContain(`${line} ${language}`);
+    const version = await view(ana, `${editorPath('home')}?${at}`);
+    expect(version.status).toBe(200);
+    expect(textOf(version.text)).toContain(said);
+    expect(textOf((await view(ana, editorPath('home'))).text)).not.toContain(said);
   });
 
-  test("41. a draft's preview carries the note on what a draft does not show; a published revision's does not", async () => {
-    const draft = await view(ana, previewPath(BAND_PAGE, 'draft', 'en'));
-    expect(draft.status).toBe(200);
-    expect(bandOf(draft.text)).toContain(t('content.preview.draftNote'));
-    const published = await view(ana, previewPath('home', '1', 'en'));
-    expect(published.status).toBe(200);
-    expect(textOf(published.text)).not.toContain(t('content.preview.draftNote'));
-  });
-
-  test('34. a block the draft holds out of form is named in the band by its type and key, and not drawn', async () => {
-    const answer = await view(ana, previewPath(BAND_PAGE, 'draft', 'en'));
+  test('34. a block the draft holds out of form is named in the editor by its type and key, and not drawn', async () => {
+    const answer = await view(ana, canvasPath(BAND_PAGE, 'draft', 'en'));
     expect(answer.status).toBe(200);
-    const band = bandOf(answer.text);
-    expect(band).toContain(
-      `${t('content.preview.leftOut')} ${t('content.left.block', {
-        type: t('content.type.rich_text'),
-        key: BAND_LEFT_OUT,
-      })}`,
-    );
-    expect(textOf(pageOf(answer.text))).toContain('Example words of the mission page.');
+    expect(textOf(answer.text)).toContain('Example words of the mission page.');
     expect(textOf(answer.text)).not.toContain(LEFT_OUT_WORDS);
-    // The control: a revision that leaves nothing out names nothing. Not the home page, whose teasers the
-    // preview names in the band (docs/slices/P2-15.md, choice 10).
-    const published = await view(ana, previewPath('about', '1', 'en'));
-    expect(textOf(published.text)).not.toContain(t('content.preview.leftOut'));
+    const left = t('content.left.block', {
+      type: t('content.type.rich_text'),
+      key: BAND_LEFT_OUT,
+    });
+    const editor = await view(ana, editorPath(BAND_PAGE));
+    expect(roleText(editor.text, 'status')).toContain(left);
+    expect(textOf(editor.text)).not.toContain(LEFT_OUT_WORDS);
+    // The control: a page that leaves nothing out names nothing.
+    const whole = await view(ana, editorPath('about'));
+    expect(textOf(whole.text)).not.toContain(t('content.left.notCarried'));
   });
 
-  test("34. the band's links to the other languages lead to the same revision", async () => {
-    for (const [key, revision] of [
-      ['home', '1'],
-      [BAND_PAGE, 'draft'],
-    ] as const) {
-      const answer = await view(ana, previewPath(key, revision, 'ro'));
-      expect(answer.status).toBe(200);
-      const links = languageLinks(answer.text);
-      expect([...links.keys()].sort(), `the languages of ${key}`).toEqual([...LANGUAGES].sort());
-      for (const [language, url] of links) {
-        expect(url.pathname, `${key} in ${language}`).toBe(`/admin/pages/${key}/preview`);
-        expect(url.searchParams.get('revision'), `${key} in ${language}`).toBe(revision);
-        expect(url.searchParams.get('lang'), `${key} in ${language}`).toBe(language);
-      }
-    }
-  });
-
-  test("42. the featured season's variables are resolved in the preview's language", async () => {
+  test("42. the featured season's variables are resolved in the language of the page", async () => {
     if (FEATURED === undefined) throw new Error('The seed features no season');
     for (const lang of LANGUAGES) {
-      const answer = await view(ana, previewPath(SEASON_PAGE, 'draft', lang));
+      const answer = await view(ana, canvasPath(SEASON_PAGE, 'draft', lang));
       expect(answer.status, answer.text.slice(0, 300)).toBe(200);
-      expect(textOf(pageOf(answer.text)), `the season's name in ${lang}`).toContain(
+      expect(textOf(answer.text), `the season's name in ${lang}`).toContain(
         SEASON_SENTENCE[lang].replace('{season.name}', featuredName(lang)),
       );
     }
@@ -2259,16 +2240,16 @@ describe('the preview: the rules the mutation check found no test to hold', () =
     expect(FEATURED.state).toBe('registration_open');
     const apply = applyPath(FEATURED.slug);
     const applyLinks = (markup: string): string[] =>
-      [...pageOf(markup).matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/a>/gi)]
+      [...markup.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/a>/gi)]
         .filter((match) => attributesOf(match[1] ?? '').get('href') === apply)
         .map((match) => textOf(match[2] ?? ''));
 
-    const open = await view(ana, previewPath(SEASON_PAGE, 'draft', 'en'));
+    const open = await view(ana, canvasPath(SEASON_PAGE, 'draft', 'en'));
     expect(open.status).toBe(200);
     expect(applyLinks(open.text), 'the apply action while registration is open').toEqual([
       translator('en')('shell.apply'),
     ]);
-    expect(textOf(pageOf(open.text))).toContain(CALL_LINE.en);
+    expect(textOf(open.text)).toContain(CALL_LINE.en);
 
     await withContext(
       adminPool,
@@ -2288,18 +2269,13 @@ describe('the preview: the rules the mutation check found no test to hold', () =
         expect(moved.rowCount, 'the featured season moved to preparation').toBe(1);
       },
     );
-    const closed = await view(ana, previewPath(SEASON_PAGE, 'draft', 'en'));
+    const closed = await view(ana, canvasPath(SEASON_PAGE, 'draft', 'en'));
     expect(closed.status).toBe(200);
     expect(applyLinks(closed.text), 'the apply action in preparation').toEqual([]);
-    expect(textOf(pageOf(closed.text))).not.toContain(CALL_LINE.en);
+    expect(textOf(closed.text)).not.toContain(CALL_LINE.en);
     // The draft is still drawn: its text with the season's name.
-    expect(textOf(pageOf(closed.text))).toContain(
+    expect(textOf(closed.text)).toContain(
       SEASON_SENTENCE.en.replace('{season.name}', featuredName('en')),
     );
   });
 });
-
-/** `text` with the characters a regular expression reads as syntax escaped. */
-function escaped(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}

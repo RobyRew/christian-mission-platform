@@ -1,0 +1,162 @@
+---
+/**
+ * One testimonial as it is read (docs/slices/P1-22.md, 3.8; docs/slices/P1-23.md, section 9): the words first, large and
+ * in the language they were written in, then the other languages with what is missing named, the consent and the
+ * portrait. The consent is written down here, by hand; the strip under the record sends it, or publishes.
+ *
+ * That an author is under age is never said, nor guessed at: who may agree is refused by the database when the consent
+ * is recorded (0070).
+ */
+import { acceptAttribute } from '@platform/media/kinds';
+import { LANGUAGES } from '@platform/showcase/input';
+import type { Testimonial } from '@platform/showcase/testimonials';
+import { type Locale, translator } from '@platform/i18n';
+import FileField from '@platform/ui/components/FileField.astro';
+
+import Action from '../panel/Action.astro';
+import { withQuery } from '../staff/paths.ts';
+import ConsentFields from './ConsentFields.astro';
+import { testimonialPhotoPath } from './paths.ts';
+import { keptOf, lackOf, type ToldPost } from './told.ts';
+import { consentText } from './words.ts';
+
+interface Props {
+  testimonial: Testimonial;
+  /** Where its forms post. */
+  action: string;
+  /** The id of the form that records the consent, which the strip sends. */
+  consentForm: string;
+  /** Whoever reads may record a parent's consent. */
+  guardian: boolean;
+  post: ToldPost;
+  locale: Locale;
+}
+
+const { testimonial, action, consentForm, guardian, post, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const { id, quote, originalLocale, consent, photo, status, name } = testimonial;
+const version = String(testimonial.version);
+const others = LANGUAGES.filter((language) => language !== originalLocale);
+const changes = status === 'pending' || status === 'declined';
+const refused = post.action === 'testimonial.consent' ? post : undefined;
+const faults = refused?.refusal?.kind === 'refused' ? refused.refusal.fields : [];
+const asked = status === 'pending' && lackOf(testimonial) === 'consent';
+const photoPost = withQuery(testimonialPhotoPath(id), url, keptOf(url));
+const initial = [...name.trim()][0]?.toLocaleUpperCase(locale) ?? '';
+---
+
+<div class="sc-told">
+  <blockquote class="sc-words" lang={originalLocale}>
+    <p>{quote[originalLocale]}</p>
+  </blockquote>
+
+  <dl class="sc-facts">
+    {others.map((language) => (
+      <div>
+        <dt>{t(`showcase.in.${language}`)}</dt>
+        {quote[language] === undefined ? (
+          <dd class:list={['sc-quiet', language === 'en' && 'sc-warn']}>
+            {t(`showcase.none.${language}`)}
+          </dd>
+        ) : (
+          <dd lang={language}>{quote[language]}</dd>
+        )}
+      </div>
+    ))}
+    <div>
+      <dt>{t('showcase.field.consent')}</dt>
+      <dd>
+        {consent === null ? (
+          <span class="sc-warn">{t('showcase.consent.none')}</span>
+        ) : (
+          consentText(t, locale, consent)
+        )}
+        {changes &&
+          (asked ? (
+            <form method="post" action={action} id={consentForm} class="sc-consenting">
+              <input type="hidden" name="action" value="testimonial.consent" />
+              <input type="hidden" name="expected" value={version} />
+              <ConsentFields
+                id="consent"
+                locale={locale}
+                guardian={guardian}
+                required
+                faults={faults}
+                values={refused?.values}
+              />
+            </form>
+          ) : (
+            <details class="sc-fold" open={refused !== undefined}>
+              <summary>
+                {t(consent === null ? 'showcase.button.recordConsent' : 'showcase.button.change')}
+              </summary>
+              <form method="post" action={action} class="sc-consenting">
+                <input type="hidden" name="action" value="testimonial.consent" />
+                <input type="hidden" name="expected" value={version} />
+                <ConsentFields
+                  id="consent"
+                  locale={locale}
+                  guardian={guardian}
+                  required
+                  faults={faults}
+                  values={refused?.values}
+                />
+                <Action>{t('showcase.button.recordConsent')}</Action>
+              </form>
+            </details>
+          ))}
+      </dd>
+    </div>
+    <div>
+      <dt>{t('showcase.photo.title')}</dt>
+      <dd>
+        {photo === null ? (
+          <span>{t('showcase.photo.none', { letter: initial })}</span>
+        ) : photo.state === 'ready' ? (
+          <img
+            class="sc-portrait"
+            src={withQuery(testimonialPhotoPath(id), url)}
+            alt={t('showcase.photo.alt', { name })}
+            width="96"
+            height="96"
+          />
+        ) : (
+          <span class:list={[photo.state === 'failed' && 'sc-warn']}>
+            {t(photo.state === 'failed' ? 'showcase.photo.failed' : 'showcase.photo.pending')}
+          </span>
+        )}
+        {changes && (
+          <div class="sc-does">
+            <details class="sc-fold">
+              <summary>
+                {t(photo === null ? 'showcase.button.addOne' : 'showcase.button.change')}
+              </summary>
+              <form method="post" action={photoPost} enctype="multipart/form-data">
+                <input type="hidden" name="expected" value={version} />
+                <FileField
+                  id="photo-file"
+                  name="file"
+                  words={t('showcase.button.choosePhoto')}
+                  accept={acceptAttribute(['image'])}
+                  note={consent === null ? undefined : t('showcase.hint.photo')}
+                  quiet
+                  required
+                />
+                <Action>{t('showcase.button.upload')}</Action>
+              </form>
+            </details>
+            {photo !== null && (
+              <form method="post" action={action}>
+                <input type="hidden" name="expected" value={version} />
+                <button type="submit" class="sc-word" name="action" value="photo.remove">
+                  {t('showcase.button.removePhoto')}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+      </dd>
+    </div>
+  </dl>
+</div>

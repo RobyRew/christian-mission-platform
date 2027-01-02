@@ -1,14 +1,12 @@
-// Hardening P1-18 (docs/hardening.md, "the pages moved into the panel"): the preview of a page (which
-// revision it shows without ?revision=, which language without ?lang=, where its links back lead), the
-// phone's link back of the questions preview, and the names the panel's trail gives a page, a resource and
-// a version of the questions. The pages are drawn with the container API; the stores are stand-ins and
-// every value is invented.
+// Hardening P1-18 (docs/hardening.md, "the pages moved into the panel"): where the address of the preview of a page
+// leads (to which version, in which language, and with which language of the editor), the phone's link back of the
+// questions preview, and the names the panel's trail gives a resource and a version of the questions. The pages are drawn
+// with the container API; the stores are stand-ins and every value is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS, TARGET_A } from '@platform/core/access/harness';
-import { currentRevision, getDraft, getRevision, type Revision } from '@platform/content/store';
 import { withContext } from '@platform/db/context';
 import { definitionSchema } from '@platform/forms/definition';
 import { getDefinition, listVersions, type StoredDefinition } from '@platform/forms/store';
@@ -18,7 +16,6 @@ import { getSeason, type Season } from '@platform/season/store';
 
 import type { Access, Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
-import { utcText } from '../src/components/staff/words.ts';
 import PagePreview from '../src/pages/admin/pages/[key]/preview.astro';
 import QuestionsPreview from '../src/pages/admin/seasons/[season]/questions/[version]/preview.astro';
 import MaterialPage from '../src/pages/materials/[resource].astro';
@@ -41,11 +38,6 @@ const standIn = vi.hoisted(() => {
 vi.mock('@platform/db/context', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, withContext: vi.fn() };
-});
-
-vi.mock('@platform/content/store', async (importOriginal) => {
-  const actual: object = await importOriginal();
-  return { ...actual, getDraft: vi.fn(), getRevision: vi.fn(), currentRevision: vi.fn() };
 });
 
 vi.mock('@platform/season/store', async (importOriginal) => {
@@ -102,6 +94,8 @@ function accessOf(actor: Actor): Access {
 interface Drawn {
   status: number;
   body: string;
+  /** The path the page left for the middleware's 303, if any. */
+  seeOther: string | undefined;
 }
 
 /** The answer of `page` to a GET of `path`, in the session of `actor`. */
@@ -126,7 +120,7 @@ async function draw(
     locals,
     partial: false,
   });
-  return { status: response.status, body: await response.text() };
+  return { status: response.status, body: await response.text(), seeOther: locals.seeOther };
 }
 
 interface Anchor {
@@ -175,143 +169,57 @@ beforeEach(() => {
 // The preview of a page
 // ---------------------------------------------------------------------------------------------------------
 
+// The page stands in its editor (docs/slices/P1-23.md, section 4), and the address of the preview leads on to it. What
+// the preview answered for no revision, for one out of form and for each language is held for the page in the frame by
+// page-canvas.render.test.ts.
 const KEY = 'home';
 const PREVIEW = `/admin/pages/${KEY}/preview`;
 
-function revision(overrides: Partial<Revision> = {}): Revision {
-  return {
-    id: '5eed0098-0000-4000-8000-000000000001',
-    pageKey: KEY,
-    number: 4,
-    status: 'published',
-    version: 1,
-    blocks: [],
-    leftOut: [],
-    createdAt: new Date('2026-11-01T09:00:00.000Z'),
-    updatedAt: new Date('2026-11-01T09:00:00.000Z'),
-    publishedAt: new Date('2026-11-01T09:00:00.000Z'),
-    ...overrides,
-  };
-}
-
-const DRAFT = revision({
-  id: '5eed0098-0000-4000-8000-000000000002',
-  number: 5,
-  status: 'draft',
-  publishedAt: null,
-  updatedAt: new Date('2026-12-02T09:00:00.000Z'),
-});
-const CURRENT = revision();
-
-/** What the band says of the draft, and of the current revision. */
-const SAYS_DRAFT = t('content.preview.draft', { time: utcText('en', DRAFT.updatedAt) });
-const SAYS_CURRENT = t('content.preview.revision', {
-  number: '4',
-  time: utcText('en', CURRENT.publishedAt ?? CURRENT.updatedAt),
-});
-
-function pagesHold(draft: Revision | null, current: Revision | null): void {
-  vi.mocked(getDraft).mockResolvedValue(draft);
-  vi.mocked(currentRevision).mockResolvedValue(current);
-  vi.mocked(getRevision).mockImplementation((_client, _key, number) =>
-    Promise.resolve(current !== null && number === current.number ? current : null),
-  );
-}
-
-function bandOf(markup: string): string {
-  const band = /<section class="pv-band"[^>]*>([\s\S]*?)<\/section>/.exec(markup)?.[1] ?? '';
-  return band.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-}
-
-describe('the preview of a page without ?revision=', () => {
-  test('shows the draft when one exists, else the current revision, else 404', async () => {
-    pagesHold(DRAFT, CURRENT);
-    const withDraft = await draw(PagePreview, `${PREVIEW}?lang=en`, { key: KEY });
-    expect(withDraft.status).toBe(200);
-    expect(bandOf(withDraft.body)).toContain(SAYS_DRAFT);
-    expect(bandOf(withDraft.body)).not.toContain(SAYS_CURRENT);
-
-    pagesHold(null, CURRENT);
-    const withoutDraft = await draw(PagePreview, `${PREVIEW}?lang=en`, { key: KEY });
-    expect(withoutDraft.status).toBe(200);
-    expect(bandOf(withoutDraft.body)).toContain(SAYS_CURRENT);
-    expect(bandOf(withoutDraft.body)).not.toContain(SAYS_DRAFT);
-
-    pagesHold(null, null);
-    expect((await draw(PagePreview, `${PREVIEW}?lang=en`, { key: KEY })).status).toBe(404);
-  });
-
-  test('an explicit revision is still read as asked, and an out-of-form one is 404 though a draft exists', async () => {
-    pagesHold(DRAFT, CURRENT);
-    const named = await draw(PagePreview, `${PREVIEW}?revision=4&lang=en`, { key: KEY });
-    expect(named.status).toBe(200);
-    expect(bandOf(named.body)).toContain(SAYS_CURRENT);
-    for (const asked of ['abc', '0', '-1', '04', '1.5', '']) {
-      const drawn = await draw(PagePreview, `${PREVIEW}?revision=${asked}&lang=en`, { key: KEY });
-      expect(drawn.status, `revision=${asked}`).toBe(404);
-    }
-  });
-});
-
-describe('the preview of a page without ?lang=', () => {
-  test('is drawn in the language the request resolves to, and an explicit lang wins', async () => {
-    pagesHold(DRAFT, CURRENT);
-    const requested = await draw(PagePreview, PREVIEW, { key: KEY }, { acceptLanguage: 'ro' });
-    expect(requested.status).toBe(200);
-    expect(requested.body).toMatch(/<html lang="ro"/);
-    expect(requested.body).toMatch(/<div class="pv-page" lang="ro"/);
-
-    const explicit = await draw(
+describe('the address of the preview of a page leads on to the page', () => {
+  /** Where the address leads, its query as pairs. */
+  const leads = async (query: string, acceptLanguage?: string) => {
+    const drawn = await draw(
       PagePreview,
-      `${PREVIEW}?lang=es`,
+      `${PREVIEW}${query}`,
       { key: KEY },
-      { acceptLanguage: 'ro' },
+      acceptLanguage === undefined ? {} : { acceptLanguage },
     );
-    expect(explicit.status).toBe(200);
-    expect(explicit.body).toMatch(/<div class="pv-page" lang="es"/);
+    const to = new URL(drawn.seeOther ?? '/nowhere', APP_ORIGIN);
+    expect(to.pathname, query).toBe(`/website/${KEY}`);
+    return Object.fromEntries(to.searchParams);
+  };
+
+  test('without a revision, or with the draft, to the page that is written', async () => {
+    expect(await leads('')).toEqual({});
+    expect(await leads('?revision=draft')).toEqual({});
   });
 
-  test('a lang outside en, ro and es is 404, and the three are drawn', async () => {
-    pagesHold(DRAFT, CURRENT);
-    for (const lang of ['en', 'ro', 'es']) {
-      expect((await draw(PagePreview, `${PREVIEW}?lang=${lang}`, { key: KEY })).status, lang).toBe(
-        200,
-      );
-    }
-    for (const lang of ['fr', 'EN', 'xx', '']) {
-      const drawn = await draw(PagePreview, `${PREVIEW}?lang=${lang}`, { key: KEY });
-      expect(drawn.status, `lang=${lang}`).toBe(404);
-    }
+  test('with a revision to that version, and with one out of form to the page', async () => {
+    expect(await leads('?revision=4')).toEqual({ show: 'versions', version: '4' });
+    for (const asked of ['abc', '0', '-1', '04', '1.5', ''])
+      expect(await leads(`?revision=${asked}`), `revision=${asked}`).toEqual({});
   });
-});
 
-describe('the links back of the preview of a page', () => {
-  const EDITOR = `/admin/pages/${KEY}`;
-  const HISTORY = `/admin/pages/${KEY}/history`;
+  test('with the language it was drawn in as the one that is written in, where it is one of the three', async () => {
+    // The page opens with its English words, so that language is not written into the address.
+    for (const lang of ['en', 'ro', 'es'])
+      expect(await leads(`?lang=${lang}`), lang).toEqual(lang === 'en' ? {} : { text: lang });
+    for (const lang of ['fr', 'EN', 'xx', ''])
+      expect(await leads(`?lang=${lang}`), `lang=${lang}`).toEqual({});
+    // The language of the browser is no choice, and is not written into the address.
+    expect(await leads('', 'ro')).toEqual({});
+  });
 
-  test('carry the editor language from ?editor=, in the band and on the phone', async () => {
-    pagesHold(DRAFT, CURRENT);
-    const drawn = await draw(PagePreview, `${PREVIEW}?revision=draft&lang=en&editor=ro`, {
-      key: KEY,
+  test('with the language of the editor it was opened from, and with none where it named none', async () => {
+    expect(await leads('?revision=draft&lang=es&editor=ro')).toEqual({ text: 'es', lang: 'ro' });
+    expect(await leads('?revision=draft&lang=es')).toEqual({ text: 'es' });
+  });
+
+  test('a key that is no page of the site is 404, and leads nowhere', async () => {
+    const drawn = await draw(PagePreview, '/admin/pages/example-page/preview', {
+      key: 'example-page',
     });
-    expect(drawn.status).toBe(200);
-    const anchors = anchorsOf(drawn.body);
-    const hrefOf = (text: string): string[] =>
-      anchors.filter((anchor) => anchor.text === text).map((anchor) => anchor.href);
-    expect(hrefOf(t('content.back.editor'))).toContain(`${EDITOR}?lang=ro`);
-    expect(hrefOf(t('content.editor.history'))).toContain(`${HISTORY}?lang=ro`);
-    expect(backOf(drawn.body)).toBe(`${EDITOR}?lang=ro`);
-  });
-
-  test('name no language when the preview was opened with none to come back to', async () => {
-    pagesHold(DRAFT, CURRENT);
-    const drawn = await draw(PagePreview, `${PREVIEW}?revision=draft&lang=en`, { key: KEY });
-    const anchors = anchorsOf(drawn.body);
-    const hrefOf = (text: string): string[] =>
-      anchors.filter((anchor) => anchor.text === text).map((anchor) => anchor.href);
-    expect(hrefOf(t('content.back.editor'))).toContain(EDITOR);
-    expect(hrefOf(t('content.editor.history'))).toContain(HISTORY);
-    expect(backOf(drawn.body)).toBe(EDITOR);
+    expect([drawn.status, drawn.seeOther]).toEqual([404, undefined]);
   });
 });
 
@@ -442,13 +350,6 @@ describe('the preview of a version of the questions', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('a record is called by its own name', () => {
-  test('a page of the site, in the way back from its preview', async () => {
-    pagesHold(DRAFT, CURRENT);
-    const drawn = await draw(PagePreview, `${PREVIEW}?revision=draft&lang=en`, { key: KEY });
-    expect(drawn.status).toBe(200);
-    expect(wayBack(drawn.body)?.text).toBe(t('content.page.home'));
-  });
-
   test('a resource, by its title in the heading', async () => {
     const id = '5eed0097-0000-4000-8000-000000000001';
     vi.mocked(getResource).mockResolvedValue({

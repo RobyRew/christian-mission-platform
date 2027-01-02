@@ -1,0 +1,22 @@
+---
+/**
+ * The testimonials, a view of Website (docs/slices/P1-23.md, section 4), behind `testimonials.moderate` held anywhere;
+ * the database gives those of the reader's reach. `?status=` names a state, `?add=1` opens the form of a new one. No
+ * post is taken here.
+ */
+import { readTold, statusOf } from '../../../components/showcase/told.ts';
+import TestimonialsScreen from '../../../components/showcase/TestimonialsScreen.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const read = await readTold(Astro.locals, actor, undefined, {
+  url: Astro.url,
+  locale,
+  page: 'testimonials',
+});
+Astro.response.status = statusOf(read);
+---
+
+<TestimonialsScreen read={read} actor={actor} locale={locale} />

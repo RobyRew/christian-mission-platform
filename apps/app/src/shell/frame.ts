@@ -19,6 +19,7 @@ import { CONTRIBUTIONS_PATH } from '../components/finance/contributions/paths.ts
 import { EXPENSES_PATH } from '../components/finance/paths.ts';
 import { bellCount, NOTIFICATIONS_LIST_PATH } from '../components/notifications/load.ts';
 import { shortDay } from '../components/portal/words.ts';
+import { TESTIMONIALS_PATH } from '../components/showcase/paths.ts';
 import { withQuery } from '../components/staff/paths.ts';
 import {
   alsoHere,
@@ -88,8 +89,9 @@ function unreadIn(pattern: string, unread: { forMe: number; chat: number }): num
   return pattern === CHAT_PATH ? unread.chat : 0;
 }
 
-/** What waits for the person in a view of Money, in the season of the frame; none in any other. */
+/** What waits for the person in a view: the testimonials, and those of Money in the season of the frame. */
 function waitingIn(pattern: string, waits: Waits | undefined, season: string | undefined): number {
+  if (pattern === TESTIMONIALS_PATH) return waits?.testimonials ?? 0;
   if (season === undefined) return 0;
   if (pattern === EXPENSES_PATH) return waits?.money?.expenses.get(season) ?? 0;
   return pattern === CONTRIBUTIONS_PATH ? (waits?.money?.contributions.get(season) ?? 0) : 0;

@@ -8,31 +8,35 @@
  * by the page itself.
  */
 import type { Block } from '@platform/content/blocks';
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, LOCALES, translator } from '@platform/i18n';
 
 import { faultText } from '../staff/words.ts';
 
 import { controlId } from './fields.ts';
 import { SCHEDULE_AT_ID } from './schedule.ts';
 import type { Refusal } from './refusal.ts';
-import { blockHeading, faultField } from './words.ts';
+import { faultField, partName } from './words.ts';
 
 interface Props {
   refusal: Refusal | undefined;
   /** The blocks of the draft as drawn, to name a block at fault by its heading. */
   blocks: readonly Block[];
   locale: Locale;
-  /** The id of the type select of the add form whose post was refused, when the page draws it. */
+  /** The id of what was refused of a part that could not be added, when the page draws it. */
   addControl?: string | undefined;
+  /** The address at which a part is open, with the language of the text at fault, for a part that is not open now. */
+  hrefOf: (block: string, text: Locale | undefined) => string | undefined;
 }
 
-const { refusal, blocks, locale, addControl } = Astro.props;
+const { refusal, blocks, locale, addControl, hrefOf } = Astro.props;
 const t = translator(locale);
 
 const sentence =
   refusal === undefined
     ? undefined
     : {
+        // Both texts stand in the place of the fields, with the choice between them (./Clash.astro).
+        clash: undefined,
         invalid: t('content.refused.invalid'),
         stale: t('content.refused.stale'),
         no_draft: t('content.refused.no_draft'),
@@ -41,38 +45,43 @@ const sentence =
         not_found: t('content.refused.not_found'),
         not_allowed: t('content.refused.not_allowed'),
         form: t('content.refused.form'),
-        failed: undefined,
+        failed: t('error.server.text'),
       }[refusal.kind];
 
 const faults = refusal?.kind === 'invalid' || refusal?.kind === 'not_ready' ? refusal.faults : [];
 
 /** A fault as the list says it, and the id of the control it leads to, when there is one. */
-const lines = faults.map((fault) => {
-  const place = blocks.findIndex((block) => block.key === fault.block);
-  const block = blocks[place];
-  const what = faultText(t, 'content', fault.code);
-  if (block === undefined) {
-    const id =
-      fault.block === '' && fault.field === 'type'
-        ? addControl
-        : fault.block === '' && fault.field === 'at'
-          ? SCHEDULE_AT_ID
-          : undefined;
-    // The moment of a schedule is named by its field (docs/slices/P2-10.md).
-    if (fault.block === '' && fault.field === 'at') {
-      return { text: `${t('content.schedule.label')}: ${what}`, id };
+const lines = faults.map(
+  (fault): { text: string; id: string | undefined; opens?: string | undefined } => {
+    const place = blocks.findIndex((block) => block.key === fault.block);
+    const block = blocks[place];
+    const what = faultText(t, 'content', fault.code);
+    if (block === undefined) {
+      const id =
+        fault.block === '' && fault.field === 'type'
+          ? addControl
+          : fault.block === '' && fault.field === 'at'
+            ? SCHEDULE_AT_ID
+            : undefined;
+      // The moment of a schedule is named by its field (docs/slices/P2-10.md).
+      if (fault.block === '' && fault.field === 'at') {
+        return { text: `${t('content.schedule.label')}: ${what}`, id };
+      }
+      return { text: `${t('content.refused.page')} ${what}`, id };
     }
-    return { text: `${t('content.refused.page')} ${what}`, id };
-  }
-  const named = blockHeading(t, block.type, place + 1);
-  if (fault.field === '') return { text: `${named}: ${what}`, id: block.key };
-  const field = fault.field.endsWith('.asset') ? fault.field.slice(0, -6) : fault.field;
-  const { words, control } = faultField(t, block.type, field);
-  return {
-    text: words === '' ? `${named}: ${what}` : `${named}, ${words}: ${what}`,
-    id: control === '' ? block.key : controlId(block.key, control),
-  };
-});
+    const named = partName(t, block, locale);
+    const language = LOCALES.find((each) => fault.field.endsWith(`.${each}`));
+    const opens = hrefOf(block.key, language);
+    if (fault.field === '') return { text: `${named}: ${what}`, id: undefined, opens };
+    const field = fault.field.endsWith('.asset') ? fault.field.slice(0, -6) : fault.field;
+    const { words, control } = faultField(t, block.type, field);
+    return {
+      text: words === '' ? `${named}: ${what}` : `${named}, ${words}: ${what}`,
+      id: control === '' ? undefined : controlId(block.key, control),
+      opens,
+    };
+  },
+);
 ---
 
 {sentence !== undefined && (
@@ -80,9 +89,10 @@ const lines = faults.map((fault) => {
     <p>{sentence}</p>
     {lines.length > 0 && (
       <ul>
-        {lines.map((line) => (
-          <li>{line.id === undefined ? line.text : <a href={`#${line.id}`}>{line.text}</a>}</li>
-        ))}
+        {lines.map(({ text, id, opens }) => {
+          const href = `${opens ?? ''}${id === undefined ? '' : `#${id}`}`;
+          return <li>{href === '' ? text : <a href={href}>{text}</a>}</li>;
+        })}
       </ul>
     )}
   </div>

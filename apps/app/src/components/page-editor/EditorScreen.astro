@@ -1,0 +1,345 @@
+---
+/**
+ * The place Website, view Pages (docs/slices/P1-23.md, section 4 and picture 35; docs/slices/P1-22.md, 3.8): the pages of
+ * the site at the left, the page as visitors see it in the middle, and at the right the fields of the part that is open.
+ * `/website` draws it with Home beside the list, `/website/<key>` with that page, and the addresses the forms post to
+ * draw it again after a refusal, with what was typed.
+ *
+ * Every press is an address (./view.ts), so all of it is there without a script. With one the part that is open is saved
+ * as it is typed and the page in the middle follows (./typing.ts). On a phone the list, the fields and the page each
+ * have the screen to themselves (./website.css), and the foot holds the way to the page and "Publish".
+ */
+import { inLanguage, type Locale, LOCALES, plural, translator } from '@platform/i18n';
+import { PUBLIC_STATES } from '@platform/core/season/states';
+import type { HomeState } from '@platform/home/compose';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import One from '../../layouts/One.astro';
+import { staffRequest } from '../../staff.ts';
+import { countText } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+import { formsOf } from '../panel/said.ts';
+import SecretQuestion from '../panel/SecretQuestion.astro';
+import { VISITS_PATH } from '../reports/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+import StatusLine from '../staff/StatusLine.astro';
+
+import Ask from './Ask.astro';
+import { cardsOf, isOpeningState, OPENING } from './canvas-cards.ts';
+import Hour from './Hour.astro';
+import Leaving from './Leaving.astro';
+import type { Website } from './load.ts';
+import type { OpeningAnswer } from './opening.ts';
+import OpeningPanel from './OpeningPanel.astro';
+import PageFrame from './PageFrame.astro';
+import PageList from './PageList.astro';
+import PartPanel from './PartPanel.astro';
+import PartsPanel from './PartsPanel.astro';
+import { OPENING_PATH, pagePath, SITE_PATHS, WEBSITE_PATH } from './paths.ts';
+import type { Answer, Asked } from './post.ts';
+import { faultsOfBlock } from './refusal.ts';
+import RefusalLine from './RefusalLine.astro';
+import VersionsPanel from './VersionsPanel.astro';
+import type { TypingWords } from './typing.ts';
+import { editorHref, postHref, type View, viewOf } from './view.ts';
+import { leftOfParameter, leftOutName, pageName } from './words.ts';
+import '../makers/makers.css';
+import '../panel/record.css';
+import '../staff/editor.css';
+import './editor.css';
+import './website.css';
+
+interface Props {
+  site: Website;
+  answer?: Answer;
+  opening?: OpeningAnswer;
+  locale: Locale;
+  /** The address is that of the list, with the first page beside it; on a phone the list is alone. */
+  list?: boolean;
+}
+
+const { site, answer = {}, opening: refused = {}, locale, list = false } = Astro.props;
+const { actor } = staffRequest(Astro);
+const t = translator(locale);
+const { url } = Astro;
+const { settings } = Astro.locals;
+const { page, opening } = site;
+const { key, draft, current, schedule } = page;
+const view = viewOf(url);
+
+const hero = page.blocks.find((block) => block.type === 'hero');
+/** The opening of Home has one name, whichever of its states the address came for. */
+const opens =
+  key === 'home' && opening !== undefined && (view.part === OPENING || view.part === hero?.key);
+const block =
+  opens || view.part === undefined ? undefined : page.blocks.find((each) => each.key === view.part);
+
+/** The language of the first text at fault, when none of the faults stands in the one that is written. */
+function languageAtFault(fields: Iterable<string>): Locale | undefined {
+  const own = [...fields].map((field) => LOCALES.find((each) => field.endsWith(`.${each}`)));
+  return own.length === 0 || own.some((each) => each === undefined || each === view.text)
+    ? undefined
+    : own[0];
+}
+const at = block?.key ?? (opens ? hero?.key : undefined);
+const text =
+  languageAtFault([
+    ...(at === undefined ? [] : faultsOfBlock(answer.refusal, at).keys()),
+    ...(refused.refusal?.kind === 'invalid' ? refused.refusal.faults.keys() : []),
+  ]) ?? view.text;
+
+/** The state the opening is written for: the one the address names, else the one its season is in. */
+const state: HomeState = opens
+  ? (view.state ??
+    (view.part === OPENING &&
+    opening.season !== undefined &&
+    PUBLIC_STATES.includes(opening.season.state) &&
+    isOpeningState(opening.season.state)
+      ? opening.season.state
+      : 'none'))
+  : 'none';
+const shown: View = {
+  ...view,
+  text,
+  part: opens ? OPENING : block?.key,
+  state: opens ? state : undefined,
+  // A version stands in the frame while the versions are open, and no longer.
+  version: view.shows === 'versions' ? view.version : undefined,
+};
+const home = opens ? state : (opening?.season?.state ?? 'none');
+const cards = cardsOf(key, page.blocks, isOpeningState(home) ? home : 'none');
+
+const versions = view.shows === 'versions' ? site.versions : undefined;
+const looked = versions?.find((each) => each.number === shown.version && !each.draft);
+const asked: Asked | undefined =
+  answer.asked ??
+  ((view.shows === 'publish' || view.shows === 'discard') && draft !== null
+    ? { action: view.shows }
+    : undefined);
+const clash = answer.posted?.theirs !== undefined || refused.posted?.theirs !== undefined;
+const publishes = !clash && versions === undefined;
+const here = { part: shown.part, text, season: view.season, state: shown.state };
+const publish = editorHref(key, url, { ...here, shows: 'publish' });
+const waits = schedule?.holds === true;
+const week = [...(site.visits?.values() ?? [])].reduce((sum, count) => sum + count, 0);
+const see =
+  current === null ? undefined : inLanguage(new URL(SITE_PATHS[key], settings.webOrigin), text);
+
+// What was saved a moment ago is said by its hour, in the line of the title.
+const status = new URL(url);
+if (status.searchParams.get('done') === 'save') status.searchParams.delete('done');
+/** The parts an act could not take over, and those of the draft the library no longer takes: a save leaves them out. */
+const left = [...leftOfParameter(url.searchParams.get('left')), ...(draft?.leftOut ?? [])].filter(
+  (each, at, all) => all.findIndex((other) => other.key === each.key) === at,
+);
+const ownAdd = answer.addFault === undefined ? undefined : 'add-fault';
+/** The refusal of the day a page is published on is said in the sheet, beside the day. */
+const refusal =
+  answer.asked?.action === 'publish' && answer.asked.at !== undefined ? undefined : answer.refusal;
+const hrefOf = (part: string, language: Locale | undefined): string | undefined =>
+  part === at && (language === undefined || language === text)
+    ? undefined
+    : editorHref(key, url, { part, text: language ?? text, season: view.season });
+/** What the script of the editor says (./typing.ts). */
+const words: TypingWords = {
+  saving: t('website.saving'),
+  saved: t('website.saved'),
+  notSaved: t('content.leave.unsaved'),
+  stays: t('website.stays'),
+  again: t('website.again'),
+  ended: t('website.ended'),
+  signIn: t('refusedPage.recent.link'),
+  refused: t('content.refused.not_allowed'),
+  removed: t('website.partGone'),
+  noAnswer: t('complete.noAnswer'),
+  waits: t('website.waits'),
+  sending: t('website.picture.sending'),
+  zone: t('campaign.send.zone'),
+  texts: formsOf(t, 'website.texts'),
+};
+/** A part is put in the place of another in the list of the parts, and in the frame by its handle. */
+const places = cards.some((card) => card.moves) && versions === undefined;
+const shows = list ? 'list' : view.shows === 'page' ? 'page' : 'fields';
+const name = pageName(t, key);
+---
+
+<One
+  title={t('panel.place.website')}
+  documentTitle={list ? undefined : name}
+  place={WEBSITE_PATH}
+  back={list ? undefined : { label: t('website.pages'), href: withQuery(WEBSITE_PATH, url) }}
+  actor={actor}
+  locale={locale}
+>
+  <Fragment slot="actions">
+    {site.visits !== undefined && (
+      <a class="wb-week" href={withQuery(VISITS_PATH, url)}>
+        {t(plural(locale, 'website.week', week), { count: countText(locale, week) })}
+      </a>
+    )}
+    <p class="wb-stamp" data-stamp>
+      {waits && schedule !== null ? (
+        <>
+          {t('website.goesOut')} <Hour at={schedule.publishAt} shape="date" locale={locale} />
+        </>
+      ) : draft !== null ? (
+        <>
+          {t('website.saved')} <Hour at={draft.updatedAt} shape="saved" locale={locale} />
+        </>
+      ) : (
+        current === null && t('website.notYet')
+      )}
+    </p>
+    {see !== undefined && (
+      <a class="se-button pk-button pk-button--secondary wb-see" href={see} target="_blank">
+        <Icon name="external" size={18} />
+        <span>{t('website.see')}</span>
+      </a>
+    )}
+    {publishes && (
+      <span class="wb-publish" data-drafted hidden={draft === null}>
+        <Action kind="primary" href={publish}>
+          {t('content.button.publish')}
+        </Action>
+      </span>
+    )}
+  </Fragment>
+
+  <div
+    class="wb"
+    data-shows={shows}
+    data-here={editorHref(key, url, here)}
+    data-words={JSON.stringify(words)}
+  >
+    <PageList site={site} open={key} season={view.season} locale={locale} />
+    <PageFrame page={key} view={shown} was={looked?.at} locale={locale} />
+    <div class="wb-edit" id="panel">
+      <StatusLine url={status} locale={locale} prefix="content" sources={new Set(['upload'])} />
+      {opens && (
+        <StatusLine url={status} locale={locale} prefix="season" sources={new Set(['hero'])} />
+      )}
+      {left.length > 0 && (
+        <div class="se-alert" role="status">
+          <p>{t('content.left.notCarried')}</p>
+          <ul>
+            {left.map((each) => (
+              <li>{leftOutName(t, each)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <RefusalLine
+        refusal={refusal}
+        blocks={page.blocks}
+        locale={locale}
+        addControl={ownAdd}
+        hrefOf={hrefOf}
+      />
+      {schedule !== null && versions === undefined && (
+        <div class="wb-waits">
+          {schedule.holds ? (
+            <p>
+              {t('website.goesOut')} <Hour at={schedule.publishAt} shape="date" locale={locale} />.{' '}
+              {t('website.waits')}
+            </p>
+          ) : (
+            <p>{t('website.gone')}</p>
+          )}
+          <form method="post" action={postHref(pagePath(key), url, here)}>
+            <input type="hidden" name="action" value="unschedule" />
+            <Action kind="quiet">{t('website.unschedule')}</Action>
+          </form>
+        </div>
+      )}
+      {versions !== undefined ? (
+        <VersionsPanel
+          page={page}
+          versions={versions}
+          names={site.names}
+          person={actor.person}
+          view={shown}
+          locale={locale}
+        />
+      ) : opens && opening !== undefined ? (
+        <OpeningPanel
+          page={page}
+          opening={opening}
+          cards={cards}
+          answer={answer}
+          refused={refused}
+          state={state}
+          view={shown}
+          locale={locale}
+        />
+      ) : block !== undefined ? (
+        <PartPanel
+          page={page}
+          block={block}
+          cards={cards}
+          answer={answer}
+          view={shown}
+          locale={locale}
+        />
+      ) : (
+        <PartsPanel page={page} cards={cards} answer={answer} view={shown} locale={locale} />
+      )}
+    </div>
+    {places && (
+      <form
+        method="post"
+        action={postHref(pagePath(key), url, { text, season: view.season })}
+        id="place"
+        hidden
+      >
+        <input type="hidden" name="action" value="place" />
+        <input type="hidden" name="expected" value={draft === null ? '' : String(draft.version)} />
+      </form>
+    )}
+    <Leaving locale={locale} />
+    {asked !== undefined && <Ask asked={asked} site={site} view={shown} locale={locale} />}
+    {refused.secrets !== undefined && (
+      <div data-own-words>
+        <SecretQuestion
+          words={{ names: refused.secrets.names, readers: 'public' }}
+          action={postHref(OPENING_PATH, url, {
+            part: OPENING,
+            text,
+            season: opening?.season?.id,
+            state: shown.state,
+          })}
+          fields={refused.secrets.fields}
+          locale={locale}
+        />
+      </div>
+    )}
+  </div>
+  {!list && (
+    <div class="pk-foot wb-foot">
+      <div class="pk-strip">
+        <div class="pk-strip-answers">
+          <span>
+            <Action
+              kind="quiet"
+              href={editorHref(key, url, { ...here, shows: shows === 'page' ? undefined : 'page' })}
+            >
+              {t(shows === 'page' ? 'website.toFields' : 'website.toPage')}
+            </Action>
+          </span>
+          {publishes && (
+            <span class="wb-publish" data-drafted hidden={draft === null}>
+              <Action kind="primary" href={publish}>
+                {t('content.button.publish')}
+              </Action>
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  )}
+</One>
+
+<script>
+  import { startTyping } from './typing.ts';
+
+  startTyping(document);
+</script>

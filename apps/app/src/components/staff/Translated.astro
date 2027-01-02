@@ -25,8 +25,8 @@ interface Props {
   values: Readonly<Record<string, string>>;
   faults: Faults;
   locale: Locale;
-  /** The prefix of the editor's messages. */
-  prefix: EditorPrefix;
+  /** The prefix of the editor's messages; the editor of the pages draws one language at a time and not this. */
+  prefix: Exclude<EditorPrefix, 'content'>;
   max: number;
   multiline?: boolean;
   /** Whether the English text is required: a text that may be absent leaves all three empty. */

@@ -11,14 +11,17 @@ import { describe, expect, test } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
-/** What a person reads comes from these; the website's own pages are another slice's. */
 const PLACES = [
   'apps/app/src',
+  'apps/web/src',
   'packages/apply/src',
+  'packages/content/src',
   'packages/email/src',
   'packages/forms/src',
+  'packages/home/src',
   'packages/i18n/src/messages',
   'packages/season/src',
+  'packages/showcase/src',
 ];
 
 /** Where the sign stays, and why. */
@@ -29,10 +32,8 @@ const KEPT = new Map<string, string>([
   ],
   ['apps/app/src/components/apply/link-preview.ts', 'the same, in the preview of a link'],
   ['apps/app/src/components/sync/words.ts', 'reads the lines a device kept before'],
-  [
-    'packages/season/src/pictures/words.ts',
-    'the dates and the place in the preview of a link, which the website gives in the same words',
-  ],
+  ['apps/web/src/seo.ts', 'the name of the site after that of the page'],
+  ['apps/web/src/content-page.ts', 'says what the title above is'],
 ]);
 
 function* filesOf(folder: string): Generator<string> {

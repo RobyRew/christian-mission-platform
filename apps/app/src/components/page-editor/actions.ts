@@ -5,16 +5,21 @@
  * connection is taken; `performAction` then acts inside the page's transaction (`asStaff`). The draft is
  * changed by `saveDraft` with the whole list of blocks, built from the draft as read and the one change.
  *
- * `discard`, and `restore` while a draft exists, change nothing at their first post: they answer with the
- * question, and the page draws a form that posts the same action with `confirm=yes` (decision 14, P-97).
- * `open` and `restore` give the blocks the draft did not carry from its source (`notCarried`).
- * `publish` runs outside a transaction (./publish.ts), and so does `schedule` (./schedule.ts); `unschedule`
- * removes the page's schedule (docs/slices/P2-10.md).
+ * `discard`, `remove`, `publish`, and `restore` while a draft exists, change nothing at their first post: they answer
+ * with the question, and the page draws a form that posts the same action with `confirm=yes` (decision 14, P-97;
+ * docs/slices/P1-22.md, 3.8).
+ * A change of a page without a draft opens one; it and `restore` give the blocks the draft did not carry from its source
+ * (`notCarried`). A change also takes the page's hour away, if it waits for one.
+ * A `save` that carries the mark of its part (./base.ts) goes into the newest draft, with what somebody else changed in
+ * the other parts; a part that changed itself meanwhile is a `Clash` (./refusal.ts).
+ * `publish` runs outside a transaction (./publish.ts), and so does `schedule` (./schedule.ts), which the sheet before a
+ * publication posts as `publish` on a day; `unschedule` removes the page's schedule (docs/slices/P2-10.md).
  *
  * The editor reads a post within `PAGE_FORM_MAX_BYTES` (ruling 45), not within the staff pages' 64 KiB: a
  * block the library takes must reach the store through its form.
  */
 import {
+  assetsOf,
   BLOCK_KEY,
   BLOCK_TYPES,
   type Block,
@@ -31,6 +36,7 @@ import {
   getRevision,
   type LeftOut,
   openDraft,
+  PAGE_LOCK,
   type Queryable,
   restoreRevision,
   type Revision,
@@ -40,9 +46,11 @@ import {
 import { FORM_MAX_BYTES } from '../../staff.ts';
 import { FieldFaults, UnknownAction, versionOf } from '../staff/form.ts';
 
+import { BASE, baseOf } from './base.ts';
 import { controlId } from './fields.ts';
 import { BlockReader } from './form.ts';
-import { BlockFaults, type Fault } from './refusal.ts';
+import { momentIn, zoneOf } from './moment.ts';
+import { BlockFaults, Clash, type Fault } from './refusal.ts';
 import { villageFaults } from './village.ts';
 
 export const PAGE_ACTIONS = [
@@ -50,6 +58,7 @@ export const PAGE_ACTIONS = [
   'save',
   'add',
   'move',
+  'place',
   'remove',
   'discard',
   'restore',
@@ -80,13 +89,30 @@ function isPageAction(value: unknown): value is PageAction {
  */
 export type ParsedAction =
   | { action: 'open' }
-  | { action: 'save'; expected: number; block: string; form: URLSearchParams }
-  | { action: 'add'; expected: number; type: BlockType; after: string | null }
-  | { action: 'move'; expected: number; block: string; direction: 'up' | 'down' }
-  | { action: 'remove'; expected: number; block: string }
+  | {
+      action: 'save';
+      expected: number | null;
+      /** The mark of the part as its form was drawn; without one, only the version drawn is saved over. */
+      base: string | null;
+      /** The part is kept over what somebody else saved of it meanwhile (./clash.ts). */
+      keep: boolean;
+      block: string;
+      form: URLSearchParams;
+    }
+  | { action: 'add'; expected: number | null; type: BlockType; after: string | null }
+  | { action: 'move'; expected: number | null; block: string; direction: 'up' | 'down' }
+  | {
+      action: 'place';
+      expected: number | null;
+      block: string;
+      beside: string;
+      /** Without one the part takes the place of the other: after it from above, before it from below. */
+      side: 'before' | 'after' | undefined;
+    }
+  | { action: 'remove'; expected: number | null; block: string; confirmed: boolean }
   | { action: 'discard'; expected: number; confirmed: boolean }
   | { action: 'restore'; expected: number | null; number: number; confirmed: boolean }
-  | { action: 'publish'; expected: number }
+  | { action: 'publish'; expected: number; confirmed: boolean }
   | { action: 'schedule'; expected: number; at: Date }
   | { action: 'unschedule' };
 
@@ -96,40 +122,22 @@ const ACTION_FIELDS: Readonly<Record<PageAction, readonly string[]>> = {
   save: ['expected', 'block'],
   add: ['expected', 'type', 'after'],
   move: ['expected', 'block', 'direction'],
-  remove: ['expected', 'block'],
+  place: ['expected', 'block', 'beside', 'side'],
+  remove: ['expected', 'block', 'confirm'],
   discard: ['expected', 'confirm'],
   restore: ['expected', 'number', 'confirm'],
-  publish: ['expected'],
-  schedule: ['expected', 'at'],
+  publish: ['expected', 'confirm', 'when', 'at', 'zone'],
+  schedule: ['expected', 'at', 'zone'],
   unschedule: [],
 };
 
+/** The mark of a part, `null` for a form without one or with a text that is none. */
+export function baseIn(text: string | null): string | null {
+  return text !== null && BASE.test(text) ? text : null;
+}
+
 /** A revision's number as a form writes it. */
 const NUMBER = /^[1-9][0-9]{0,9}$/;
-
-/** A moment as a `datetime-local` control posts it, read as UTC (the panel writes every time in UTC). */
-const MOMENT = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})$/;
-
-/**
- * The moment of a schedule, read as UTC; `null` for a text out of its form or a day the calendar lacks.
- * Seconds are not taken: the control posts minutes.
- */
-export function momentOf(text: string): Date | null {
-  const match = MOMENT.exec(text);
-  if (match === null) return null;
-  const [, y = '', mo = '', d = '', h = '', mi = ''] = match;
-  const at = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi)));
-  // A day such as 31 April rolls into May: the parts read back differ.
-  if (
-    at.getUTCFullYear() !== Number(y) ||
-    at.getUTCMonth() !== Number(mo) - 1 ||
-    at.getUTCDate() !== Number(d) ||
-    at.getUTCHours() !== Number(h)
-  ) {
-    return null;
-  }
-  return at;
-}
 
 /**
  * The action a form posts. Throws `UnknownAction` for a post that names no action of the page, and
@@ -144,17 +152,28 @@ export function parseAction(form: URLSearchParams): ParsedAction {
     for (const name of form.keys()) if (!allowed.has(name)) faults.set(name, 'format');
   }
   const value = (name: string): string => form.get(name) ?? '';
-  const blockKey = (): string => {
-    const key = value('block');
-    if (!BLOCK_KEY.test(key)) faults.set('block', 'format');
+  /** A key of a part in the field `name`. */
+  const keyIn = (name: string): string => {
+    const key = value(name);
+    if (!BLOCK_KEY.test(key)) faults.set(name, 'format');
     return key;
   };
+  const blockKey = (): string => keyIn('block');
   const confirmed = (): boolean => {
     const confirm = value('confirm');
     if (confirm !== '' && confirm !== 'yes') faults.set('confirm', 'format');
     return confirm === 'yes';
   };
   const expected = versionOf(form) ?? 0;
+  /** The version a change is made to; none where the page had no draft, and the change then opens one. */
+  const drawn = form.get('expected') === '' ? null : expected;
+  /** The moment the post names, in the zone it was typed in. */
+  const moment = (): Date => {
+    const at = momentIn(value('at'), zoneOf(form.get('zone')));
+    const fault = at === null ? 'format' : scheduleFault(at, new Date());
+    if (fault !== null) faults.set('at', fault);
+    return at ?? new Date(0);
+  };
 
   let parsed: ParsedAction;
   switch (action) {
@@ -162,7 +181,14 @@ export function parseAction(form: URLSearchParams): ParsedAction {
       parsed = { action };
       break;
     case 'save':
-      parsed = { action, expected, block: blockKey(), form };
+      parsed = {
+        action,
+        expected: drawn,
+        base: baseIn(form.get('base')),
+        keep: value('keep') === 'yours',
+        block: blockKey(),
+        form,
+      };
       break;
     case 'add': {
       const type = value('type');
@@ -171,7 +197,7 @@ export function parseAction(form: URLSearchParams): ParsedAction {
       if (after !== '' && !BLOCK_KEY.test(after)) faults.set('after', 'format');
       parsed = {
         action,
-        expected,
+        expected: drawn,
         type: BLOCK_TYPES.find((known) => known === type) ?? 'rich_text',
         after: after === '' ? null : after,
       };
@@ -182,14 +208,26 @@ export function parseAction(form: URLSearchParams): ParsedAction {
       if (direction !== 'up' && direction !== 'down') faults.set('direction', 'format');
       parsed = {
         action,
-        expected,
+        expected: drawn,
         block: blockKey(),
         direction: direction === 'down' ? 'down' : 'up',
       };
       break;
     }
+    case 'place': {
+      const side = (['before', 'after'] as const).find((each) => each === value('side'));
+      if (side === undefined && form.has('side')) faults.set('side', 'format');
+      parsed = {
+        action,
+        expected: drawn,
+        block: blockKey(),
+        beside: keyIn('beside'),
+        side,
+      };
+      break;
+    }
     case 'remove':
-      parsed = { action, expected, block: blockKey() };
+      parsed = { action, expected: drawn, block: blockKey(), confirmed: confirmed() };
       break;
     case 'discard':
       parsed = { action, expected, confirmed: confirmed() };
@@ -205,19 +243,20 @@ export function parseAction(form: URLSearchParams): ParsedAction {
       };
       break;
     }
-    case 'publish':
-      parsed = { action, expected };
-      break;
-    case 'schedule': {
-      const at = momentOf(value('at'));
-      if (at === null) faults.set('at', 'format');
-      else {
-        const fault = scheduleFault(at, new Date());
-        if (fault !== null) faults.set('at', fault);
-      }
-      parsed = { action, expected, at: at ?? new Date(0) };
+    case 'publish': {
+      // The sheet before a page is published asks when: now, or on a day, which is a schedule.
+      const when = value('when');
+      if (!['', 'now', 'day'].includes(when)) faults.set('when', 'format');
+      const sure = confirmed();
+      parsed =
+        when === 'day' && sure
+          ? { action: 'schedule', expected, at: moment() }
+          : { action, expected, confirmed: sure };
       break;
     }
+    case 'schedule':
+      parsed = { action, expected, at: moment() };
+      break;
     case 'unschedule':
       parsed = { action };
       break;
@@ -229,15 +268,24 @@ export function parseAction(form: URLSearchParams): ParsedAction {
 /** What an action did: the line to show after the redirect, or the question to ask before it acts. */
 export type Outcome =
   | {
-      done: Exclude<PageAction, 'publish' | 'schedule'>;
+      done: Exclude<PageAction, 'publish' | 'schedule' | 'place'>;
       notCarried: readonly LeftOut[];
       /** The block an `add` made, or whose item was moved: the editor comes back with it open. */
       block?: string;
       /** The control the editor comes back to. */
       at?: string;
+      /** The draft as a save left it, for the answer to what is saved as it is typed. */
+      saved?: Revision;
     }
   | { confirm: 'discard' }
+  | { confirm: 'remove'; block: string }
   | { confirm: 'restore'; number: number };
+
+/** The draft a change is made to, and what it could not carry from the page when the change opened it. */
+export interface Changing {
+  draft: Revision;
+  notCarried: readonly LeftOut[];
+}
 
 /** The draft of the page, compared with the version the form was drawn with. */
 async function draftAt(client: Queryable, key: PageKey, expected: number): Promise<Revision> {
@@ -245,6 +293,83 @@ async function draftAt(client: Queryable, key: PageKey, expected: number): Promi
   if (draft === null) throw new ContentError('no_draft');
   if (draft.version !== expected) throw new ContentError('stale');
   return draft;
+}
+
+/**
+ * The draft a change is made to. Writing on a page without one opens it: whoever writes is asked for nothing first. A
+ * draft somebody else opened meanwhile is `stale`.
+ */
+async function draftFor(
+  client: Queryable,
+  input: { key: PageKey; expected: number | null; personId: string },
+): Promise<Changing> {
+  const { key, expected, personId } = input;
+  if (expected !== null) return { draft: await draftAt(client, key, expected), notCarried: [] };
+  if ((await getDraft(client, key)) !== null) throw new ContentError('stale');
+  const { notCarried, ...draft } = await openDraft(client, { key, personId });
+  return { draft, notCarried };
+}
+
+/**
+ * The draft a part is saved into. A part that is still as its form was drawn is saved whatever somebody else wrote in
+ * the others, which are taken in; one that changed meanwhile is a `Clash`, and nothing is written.
+ *
+ * The page's lock is taken before the draft is read. Two people who stop typing at one moment in two parts read the same
+ * version otherwise, and the store refuses the second as `stale`, although nobody wrote in its part.
+ */
+export async function draftToSave(
+  client: Queryable,
+  input: {
+    key: PageKey;
+    expected: number | null;
+    base: string | null;
+    block: string;
+    personId: string;
+  },
+): Promise<Changing> {
+  const { key, expected, base, personId } = input;
+  if (base === null) return draftFor(client, input);
+  await client.query(PAGE_LOCK, [key]);
+  const draft = await getDraft(client, key);
+  if (draft === null && expected !== null) throw new ContentError('no_draft');
+  const { notCarried, ...opened } =
+    draft === null
+      ? await openDraft(client, { key, personId })
+      : { ...draft, notCarried: [] as LeftOut[] };
+  const held = opened.blocks.find((block) => block.key === input.block);
+  if (held === undefined) throw new ContentError('not_found');
+  if (baseOf(held) !== base) throw new Clash(held);
+  return { draft: opened, notCarried };
+}
+
+/** The pictures the page has had, and those of the part as it is now: the ones a part that is kept may name. */
+async function picturesOf(
+  client: Queryable,
+  key: PageKey,
+  held: Block,
+): Promise<ReadonlySet<string>> {
+  const { rows } = await client.query(
+    `select distinct m.asset_id as id from page_revision_media m
+       join page_revision r on r.id = m.revision_id
+       join page p on p.id = r.page_id
+      where p.key = $1`,
+    [key],
+  );
+  return new Set(
+    [...assetsOf([held]), ...rows.map((row) => (row as { id: string }).id)].map((id) =>
+      id.toLowerCase(),
+    ),
+  );
+}
+
+/** Writes the draft, and takes its hour away: what was to go out then is no longer what stands there. */
+export async function writeDraft(
+  client: Queryable,
+  input: { key: PageKey; blocks: unknown; expected: number; personId: string },
+): Promise<Revision> {
+  const saved = await saveDraft(client, input);
+  await cancelSchedule(client, input.key);
+  return saved;
 }
 
 /** The place of the block `block` in the draft; a key the draft does not hold is `not_found`. */
@@ -263,17 +388,22 @@ async function saveBlock(
   client: Queryable,
   options: {
     key: PageKey;
-    expected: number;
+    expected: number | null;
+    base: string | null;
+    keep: boolean;
     block: string;
     form: URLSearchParams;
     personId: string;
   },
-): Promise<string | undefined> {
-  const draft = await draftAt(client, options.key, options.expected);
+): Promise<{ arranged: string | undefined; saved: Revision; notCarried: readonly LeftOut[] }> {
+  const { draft, notCarried } = await draftToSave(client, options);
   const index = placeOf(draft.blocks, options.block);
   const stored = draft.blocks[index];
   if (stored === undefined) throw new ContentError('not_found');
-  const posted = new BlockReader(options.form).block(stored);
+  const posted = new BlockReader(
+    options.form,
+    options.keep ? await picturesOf(client, options.key, stored) : undefined,
+  ).block(stored);
   if (posted.faults.size > 0) {
     throw new BlockFaults(
       [...posted.faults].map(([field, code]) => ({ block: options.block, field, code })),
@@ -283,10 +413,10 @@ async function saveBlock(
   blocks[index] = posted.value;
   let saved: Revision;
   try {
-    saved = await saveDraft(client, {
+    saved = await writeDraft(client, {
       key: options.key,
       blocks,
-      expected: options.expected,
+      expected: draft.version,
       personId: options.personId,
     });
   } catch (error) {
@@ -305,7 +435,7 @@ async function saveBlock(
       villages.map((fault) => ({ ...fault, field: posted.postedPath(fault.field) })),
     );
   }
-  return posted.arranged;
+  return { arranged: posted.arranged, saved, notCarried };
 }
 
 /** Runs one action but `publish` and `schedule` inside the page's transaction. */
@@ -324,32 +454,28 @@ export async function performAction(
       return { done: 'open', notCarried: draft.notCarried };
     }
     case 'save': {
-      const arranged = await saveBlock(client, {
-        key,
-        expected: action.expected,
-        block: action.block,
-        form: action.form,
-        personId,
-      });
+      const { arranged, saved, notCarried } = await saveBlock(client, { key, personId, ...action });
       return {
         done: 'save',
-        notCarried: [],
-        ...(arranged === undefined
-          ? {}
-          : { block: action.block, at: controlId(action.block, arranged) }),
+        notCarried,
+        block: action.block,
+        saved,
+        ...(arranged === undefined ? {} : { at: controlId(action.block, arranged) }),
       };
     }
     case 'add': {
-      const draft = await draftAt(client, key, action.expected);
+      const { expected } = action;
+      const { draft, notCarried } = await draftFor(client, { key, expected, personId });
       const at = action.after === null ? 0 : placeOf(draft.blocks, action.after) + 1;
       const blocks = [...draft.blocks];
       const added = newBlock(action.type);
       blocks.splice(at, 0, added);
-      await saveDraft(client, { key, blocks, expected: action.expected, personId });
-      return { done: 'add', notCarried: [], block: added.key };
+      await writeDraft(client, { key, blocks, expected: draft.version, personId });
+      return { done: 'add', notCarried, block: added.key };
     }
     case 'move': {
-      const draft = await draftAt(client, key, action.expected);
+      const { expected } = action;
+      const { draft, notCarried } = await draftFor(client, { key, expected, personId });
       const index = placeOf(draft.blocks, action.block);
       const other = action.direction === 'up' ? index - 1 : index + 1;
       const moved = draft.blocks[index];
@@ -359,16 +485,34 @@ export async function performAction(
         const blocks = [...draft.blocks];
         blocks[other] = moved;
         blocks[index] = neighbour;
-        await saveDraft(client, { key, blocks, expected: action.expected, personId });
+        await writeDraft(client, { key, blocks, expected: draft.version, personId });
       }
-      return { done: 'move', notCarried: [] };
+      return { done: 'move', notCarried, block: action.block };
+    }
+    case 'place': {
+      const { expected } = action;
+      const { draft, notCarried } = await draftFor(client, { key, expected, personId });
+      const from = placeOf(draft.blocks, action.block);
+      const moved = draft.blocks[from];
+      const side =
+        action.side ?? (placeOf(draft.blocks, action.beside) > from ? 'after' : 'before');
+      // A part put beside itself stays where it is.
+      if (moved !== undefined && action.beside !== action.block) {
+        const blocks = draft.blocks.filter((block) => block !== moved);
+        const at = placeOf(blocks, action.beside) + (side === 'after' ? 1 : 0);
+        blocks.splice(at, 0, moved);
+        await writeDraft(client, { key, blocks, expected: draft.version, personId });
+      }
+      return { done: 'move', notCarried, block: action.block };
     }
     case 'remove': {
-      const draft = await draftAt(client, key, action.expected);
+      const { expected } = action;
+      if (!action.confirmed) return { confirm: 'remove', block: action.block };
+      const { draft, notCarried } = await draftFor(client, { key, expected, personId });
       const index = placeOf(draft.blocks, action.block);
       const blocks = draft.blocks.filter((_, place) => place !== index);
-      await saveDraft(client, { key, blocks, expected: action.expected, personId });
-      return { done: 'remove', notCarried: [] };
+      await writeDraft(client, { key, blocks, expected: draft.version, personId });
+      return { done: 'remove', notCarried };
     }
     case 'discard':
       if (!action.confirmed) {
@@ -390,6 +534,7 @@ export async function performAction(
         expected: action.expected ?? 0,
         personId,
       });
+      await cancelSchedule(client, key);
       return { done: 'restore', notCarried: draft.notCarried };
     }
     case 'unschedule':

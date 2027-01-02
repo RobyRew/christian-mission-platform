@@ -1118,7 +1118,7 @@ describe('test 25: a session created with a second factor activates a waiting st
     await signInOverHttp(jar, IDENTITY_PATHS.signIn, WES.account);
 
     // A session of a first factor: the waiting Editor opens nothing.
-    const before = await browse(jar, '/admin/pages');
+    const before = await browse(jar, '/website');
     expect(before.status, 'the pages of an Editor before the role is active').toBe(403);
     expect(refusalOf(before)).toBe('forbidden');
 
@@ -1153,7 +1153,7 @@ describe('test 25: a session created with a second factor activates a waiting st
     ]);
 
     // The next request of that person carries the role.
-    const after = await browse(jar, '/admin/pages');
+    const after = await browse(jar, '/website');
     expect(refusalOf(after), 'the pages of an Editor once the role is active').toBeUndefined();
     expect(after.status).toBe(200);
   });
@@ -1618,7 +1618,7 @@ function waysOf(markup: string): string[] {
 
 describe('a waiting role: the way from a refused page, and the address', () => {
   test('the refusal leads to the step, the step back to the page, and the page opens; the address is recorded', async () => {
-    const asked = '/admin/pages?lang=en';
+    const asked = '/website?lang=en';
     const jar: Jar = new Map();
     await signInOverHttp(jar, IDENTITY_PATHS.signIn, VAL.account);
     const refused = await send({

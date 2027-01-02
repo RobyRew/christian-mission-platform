@@ -1,5 +1,5 @@
 /**
- * The posts of the pages of testimonials and the gallery (docs/slices/P2-09.md), each a form with `action`.
+ * The posts of the testimonials and of the pictures (docs/slices/P2-09.md), each a form with `action`.
  * A write of rows alone runs in one transaction under the route's permission (`asStaff`); one that moves a
  * picture between the stores runs on one connection outside a transaction, with the context of that
  * permission (`staffContext`), since `@platform/media` opens its own. Each gives the word of the line
@@ -7,7 +7,8 @@
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { sendOwn } from '@platform/showcase/own';
-import { saveGalleryItem } from '@platform/showcase/gallery';
+import { isShowcaseError } from '@platform/showcase/errors';
+import { type GalleryChange, getGalleryItem, saveGalleryItem } from '@platform/showcase/gallery';
 import {
   readConsent,
   readGallery,
@@ -54,8 +55,9 @@ export async function performNewTestimonial(
 ): Promise<{ done: string; id: string }> {
   if (form.get('action') !== 'testimonial.add') throw new UnknownAction();
   const values = readTestimonial(reader(form));
-  const given = form.get('givenBy') ?? '';
-  const consent = given === '' ? null : readConsent(reader(form));
+  // Nothing chosen is no consent yet; one of the two alone is a fault of the other, never a consent left out.
+  const given = ['givenBy', 'means'].some((field) => (form.get(field) ?? '') !== '');
+  const consent = given ? readConsent(reader(form)) : null;
   const id = await asStaff(pool, actor, MODERATE, (client) =>
     addTestimonial(client, values, consent),
   );
@@ -119,8 +121,20 @@ export async function performTestimonialAction(
   }
 }
 
-/** A post of a picture's page: save its words, publish, withdraw or delete it. */
-export async function performGalleryAction(
+/** What the form of a picture holds: its words, its season and, where it was asked, the consent of who is seen on it. */
+function readPicture(form: URLSearchParams): GalleryChange {
+  return {
+    ...readGallery(reader(form)),
+    // A box that is not ticked posts nothing, so the form says that it drew one.
+    consent: form.has('consentAsked') ? form.get('consent') === 'yes' : undefined,
+  };
+}
+
+/**
+ * A post of a picture's page: save its words, publish, take off the site or delete it. What is typed in the form of
+ * the picture is saved before it is published, so that the site shows what the person saw.
+ */
+export async function performPictureAction(
   pool: pg.Pool,
   actor: Actor,
   id: string,
@@ -129,17 +143,23 @@ export async function performGalleryAction(
   const action = form.get('action');
   const expected = readVersion(form.get('expected'));
   const outside = { stores: appStores(), context: staffContext(actor, CONTENT), id, expected };
+  const save = (): Promise<number> => {
+    const values = readPicture(form);
+    return asStaff(pool, actor, CONTENT, (client) =>
+      saveGalleryItem(client, { id, expected, values }),
+    );
+  };
   switch (action) {
-    case 'gallery.save': {
-      const values = readGallery(reader(form));
-      await asStaff(pool, actor, CONTENT, (client) =>
-        saveGalleryItem(client, { id, expected, values }),
+    case 'gallery.save':
+      await save();
+      return action;
+    case 'gallery.publish': {
+      const version = form.has('alt.en') ? await save() : expected;
+      await onConnection(pool, (client) =>
+        publishGalleryItem({ ...outside, client, expected: version }),
       );
       return action;
     }
-    case 'gallery.publish':
-      await onConnection(pool, (client) => publishGalleryItem({ ...outside, client }));
-      return action;
     case 'gallery.unpublish':
       await onConnection(pool, (client) => unpublishGalleryItem({ ...outside, client }));
       return action;
@@ -149,6 +169,65 @@ export async function performGalleryAction(
     default:
       throw new UnknownAction();
   }
+}
+
+/** The most pictures one post puts on the site: each is copied to the public store before the page answers. */
+export const MOST_PUBLISHED = 30;
+
+/** A picture ticked in the library, at the version it was drawn with: `<id>:<version>`. */
+export interface Ticked {
+  id: string;
+  expected: number;
+}
+
+/** The pictures a post names, each once; one that is out of form is left out. */
+export function tickedOf(form: URLSearchParams): Ticked[] {
+  const found = new Map<string, number>();
+  for (const each of form.getAll('item')) {
+    const [, id, version] = /^([0-9a-f-]{36}):([1-9][0-9]{0,8})$/.exec(each) ?? [];
+    if (id !== undefined && version !== undefined) found.set(id, Number(version));
+  }
+  return [...found].map(([id, expected]) => ({ id, expected }));
+}
+
+/**
+ * Puts the ticked pictures on the site, one after the other, each with the consent that was just given for all of them.
+ * One that is refused (its words are missing, it is still being prepared, somebody changed it) stays as it is and is
+ * counted; a failure that is no refusal is thrown. One that was changed since is looked at again at the end: the same
+ * button pressed twice, or a colleague, may have put it on the site, and it is not told as left out then.
+ */
+export async function publishPictures(
+  pool: pg.Pool,
+  actor: Actor,
+  ticked: readonly Ticked[],
+): Promise<{ published: number; refused: number }> {
+  const outside = { stores: appStores(), context: staffContext(actor, CONTENT) };
+  const onSite = (id: string): Promise<boolean> =>
+    asStaff(pool, actor, CONTENT, (client) => getGalleryItem(client, id)).then(
+      ({ publishedAt }) => publishedAt !== null,
+      (error: unknown) => {
+        if (!isShowcaseError(error, 'not_found')) throw error;
+        return false;
+      },
+    );
+  const changed: string[] = [];
+  let refused = 0;
+  for (const { id, expected } of ticked) {
+    try {
+      const version = await asStaff(pool, actor, CONTENT, (client) =>
+        saveGalleryItem(client, { id, expected, values: { consent: true } }),
+      );
+      await onConnection(pool, (client) =>
+        publishGalleryItem({ ...outside, client, id, expected: version }),
+      );
+    } catch (error) {
+      if (!isShowcaseError(error)) throw error;
+      if (isShowcaseError(error, 'stale')) changed.push(id);
+      else refused += 1;
+    }
+  }
+  for (const id of changed) if (!(await onSite(id))) refused += 1;
+  return { published: ticked.length - refused, refused };
 }
 
 /**

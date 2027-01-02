@@ -1,124 +1,433 @@
 /*
- * What only the pages of testimonials and the gallery draw in `app` (docs/slices/P2-09.md; docs/plan/05-design.md
- * §4 and §7): a form's groups and its buttons, a portrait in its square frame, the small copies of the
- * gallery's list, a picture on its page, the consent box, and the words a participant sent. `sc-` names a class
- * of these pages. Tokens of packages/ui only; no rule here needs a script.
+ * The testimonials and the library of pictures (docs/slices/P1-22.md, 3.8; docs/slices/P1-23.md, section 9; the
+ * picture 35-website-light and the drawings website/testimonials and website/pictures). The list and the record stand as
+ * ../panel/record.css and ../inbox/messages.css put them; `sc-` names what lies in the two here. Tokens of packages/ui
+ * only. No rule needs a script.
  */
 
-.sc-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
+/* ---- The list of testimonials ------------------------------------------------------------------------------ */
+
+/* Their chips say longer words than those of the messages: one that does not fit goes under the others, in sight. */
+@media (min-width: 80rem) {
+  .sc-beside .in-chips ul {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  /* The open one is a card: a chip on the second line stands clear of it. */
+  .sc-beside .in-chips {
+    margin-block-end: 0.625rem;
+  }
 }
 
-/* A menu at the theme's target with its arrow of the ink, as the events' form draws it. */
-.sc-form select {
-  padding-inline-end: 2rem;
-  appearance: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
-    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
-  background-position:
-    calc(100% - 1.125rem) 50%,
-    calc(100% - 0.8125rem) 50%;
-  background-size: 0.3125rem 0.3125rem;
-  background-repeat: no-repeat;
-}
-
-.sc-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-block-start: 0.75rem;
-}
-
-/* The words in a row of the list: three lines at most, the rest on the testimonial's page. */
-.sc-quote {
+/* A picture is called by what it shows, up to a sentence or two: three lines of it, and all of it in its field. */
+.sc-beside--picture .pk-record-name {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  color: var(--ink-2);
 }
 
-/* A portrait: square, cropped with the eyes at about 40 % of its height (05 §4). */
+/* Two lines of the words; the rest is read beside the list. */
+.sc-row-words {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sc-without {
+  flex: none;
+  max-width: 60%;
+  color: var(--rw-warn);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: end;
+}
+
+/* ---- One testimonial, and one picture ---------------------------------------------------------------------- */
+
+.sc-record,
+.sc-told {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+/* The words first, and large: they are what is decided about. */
+.sc-words {
+  max-width: 38rem;
+  margin: 0;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-well);
+}
+
+.pn .sc-words p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: var(--mp-tracking-unit);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-wrap;
+}
+
+/* What is said of it: a name at the left and its words beside it, one under the other on a phone. */
+.sc-facts {
+  display: grid;
+  margin: 0;
+}
+
+.sc-facts > div {
+  display: grid;
+  gap: 0.125rem 1.5rem;
+  padding-block: 0.875rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.sc-facts dt {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+  line-height: 1.5;
+}
+
+.sc-facts dd {
+  min-width: 0;
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pn .sc-facts dd p {
+  margin: 0;
+}
+
+@media (min-width: 48rem) {
+  .sc-facts > div {
+    grid-template-columns: 10rem minmax(0, 1fr);
+  }
+}
+
+.sc-quiet {
+  color: var(--ink-3);
+}
+
+.sc-warn {
+  color: var(--rw-warn);
+}
+
+.sc-use {
+  display: block;
+}
+
 .sc-portrait {
   display: block;
-  width: 10rem;
-  height: 10rem;
-  margin-block-end: 0.75rem;
+  width: 6rem;
+  height: 6rem;
   border-radius: var(--rw-r-card);
   object-fit: cover;
+  /* The eyes at about 40 % of its height (docs/plan/05-design.md, 4). */
   object-position: 50% 40%;
 }
 
-.sc-thumb {
-  display: block;
-  width: 6rem;
-  height: 4.5rem;
-  border-radius: var(--rw-r-ctl);
-  object-fit: cover;
-  background: var(--ground-2);
+/* What can be done with one of these facts: a word, and its form under it once it is pressed. */
+.sc-does {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 1.25rem;
 }
 
-.sc-thumb--empty {
-  border: 0.0625rem dashed var(--hair);
+.sc-fold[open] {
+  flex: 1 0 100%;
 }
 
-/* A picture's page: the picture beside its words from a wide screen, one under the other on a phone. */
-.sc-item {
-  display: grid;
+.sc-fold > summary,
+.sc-word {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sc-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sc-fold > form,
+.sc-consenting {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 1rem;
+  padding-block: 0.5rem 0.25rem;
 }
 
-@media (width >= 64rem) {
-  .sc-item {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+/* ---- Forms -------------------------------------------------------------------------------------------------- */
+
+.sc-form,
+.sc-asks {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.sc-form {
+  max-width: 44rem;
+}
+
+.sc-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Drawn as a heading over its fields; `float` takes a legend out of the line of its border, where it would stand over
+   the gap. */
+.sc-group > legend {
+  float: inline-start;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-weight: var(--mp-weight-heading);
+}
+
+.sc-group > :not(legend) {
+  clear: both;
+}
+
+.pn .sc-note {
+  max-width: 100%;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+  line-height: 1.45;
+}
+
+.pn .sc-note.sc-warn {
+  color: var(--rw-warn);
+}
+
+.pn :is(.sc-fault, .sc-note.se-fault) {
+  margin: 0.375rem 0 0;
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+}
+
+/* One language at a time where the style can tell which one is chosen; the three under each other where it cannot. */
+.sc-tongue {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+@supports selector(:has(:checked)) {
+  .sc-tongues:has(input[name='tongue'][value='en']:checked) .sc-tongue:not([data-tongue='en']),
+  .sc-tongues:has(input[name='tongue'][value='ro']:checked) .sc-tongue:not([data-tongue='ro']),
+  .sc-tongues:has(input[name='tongue'][value='es']:checked) .sc-tongue:not([data-tongue='es']) {
+    display: none;
   }
+}
+
+/* ---- The library -------------------------------------------------------------------------------------------- */
+
+.sc-library {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.sc-pick {
+  display: none;
+}
+
+.sc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .sc-grid {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 1.5rem 1rem;
+  }
+}
+
+/* Beside an open picture the list is a narrow column. */
+.sc-grid--beside {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 0.75rem;
+  margin-block-start: 1rem;
+}
+
+.sc-tile {
+  position: relative;
+  min-width: 0;
+}
+
+.sc-tile > a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  border-radius: var(--rw-r-card);
+  color: var(--ink);
+  text-decoration: none;
 }
 
 .sc-picture {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   height: auto;
-  max-height: 32rem;
-  margin-block-end: 0.75rem;
+  aspect-ratio: 4 / 3;
   border-radius: var(--rw-r-card);
+  background: var(--mp-well);
+  object-fit: cover;
+}
+
+.sc-picture--none {
+  border: 0.0625rem dashed var(--mp-control-line);
+}
+
+/* On its own page a picture keeps its shape, and no more height than a screen has room for. */
+.sc-picture--whole {
+  width: auto;
+  max-width: 100%;
+  max-height: 20rem;
+  aspect-ratio: auto;
   object-fit: contain;
-  background: var(--ground-2);
 }
 
-/* The consent box: a box a finger can hit, its sentence beside it. */
-.sc-consent {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding-block: 0.75rem;
-}
-
-.sc-consent input {
-  flex: none;
-  width: 1.375rem;
-  height: 1.375rem;
-  margin-block-start: 0.0625rem;
-  accent-color: var(--accent);
-}
-
-.sc-consent label {
-  min-height: var(--mp-target);
-  line-height: var(--mp-leading-body);
-}
-
-.sc-consent--fault label {
-  color: var(--rw-danger);
-}
-
-/* What a participant sent, as it reads once it no longer changes. */
-.sc-sent {
+.pn .sc-picture--says {
+  display: grid;
+  place-items: center;
+  max-width: 24rem;
   margin: 0;
-  padding-inline-start: 1rem;
-  border-inline-start: 0.1875rem solid var(--hair);
-  font-size: var(--mp-text-heading);
-  line-height: var(--mp-leading-heading);
+  padding: 1rem;
+  text-align: center;
+}
+
+.sc-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: var(--mp-text-small);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.sc-tile > a:hover .sc-name:not(.sc-warn) {
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+}
+
+.sc-tile > a[aria-current] .sc-picture {
+  outline: 0.1875rem solid var(--ink);
+  outline-offset: 0.125rem;
+}
+
+/* The box at the corner of a picture, on a ground of its own: a picture may be as dark or as light as its line. */
+.sc-tile > .mp-tick {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+/* A ticked picture has a ring; the ground of a ticked row would colour its words alone. */
+.pk-hold .sc-tile[data-pick-row]:has(input[type='checkbox']:checked) {
+  background: none;
+}
+
+.sc-tile:has(input[type='checkbox']:checked) .sc-picture {
+  outline: 0.1875rem solid var(--accent);
+  outline-offset: -0.1875rem;
+}
+
+/* ---- Adding pictures ---------------------------------------------------------------------------------------- */
+
+.sc-add {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.sc-add[hidden],
+.sc-add > [hidden] {
+  display: none;
+}
+
+.sc-add-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sc-add--first .mp-file-tile {
+  min-height: 20rem;
+}
+
+.sc-add[data-over] .mp-file-tile {
+  border-color: var(--accent);
+  background: var(--mp-brand-soft);
+}
+
+.sc-going {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-going > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-block: 0.625rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  overflow-wrap: anywhere;
+}
+
+.sc-going > li > :last-child {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.sc-going > li[data-state='added'] > :last-child {
+  color: var(--ink);
+}
+
+.sc-going
+  > li:is([data-state='type'], [data-state='large'], [data-state='many'], [data-state='failed'])
+  > :last-child {
+  color: var(--rw-danger);
 }

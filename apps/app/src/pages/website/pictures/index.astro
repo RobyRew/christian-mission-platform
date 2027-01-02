@@ -1,0 +1,20 @@
+---
+/**
+ * The library of pictures, a view of Website (docs/slices/P1-23.md, section 4), behind `content.manage` for the
+ * organisation. `?view=` names one of its three views, `?add=1` opens the place to add pictures. No post is taken here.
+ */
+import { readLibrary, statusOf } from '../../../components/showcase/library.ts';
+import PicturesScreen from '../../../components/showcase/PicturesScreen.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const read = await readLibrary(Astro.locals, actor, undefined, {
+  url: Astro.url,
+  page: 'pictures',
+});
+Astro.response.status = statusOf(read);
+---
+
+<PicturesScreen read={read} actor={actor} locale={locale} />

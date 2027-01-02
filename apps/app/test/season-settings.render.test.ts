@@ -54,7 +54,6 @@ import {
   onlyForm,
   roleText,
   tags,
-  textAreas,
   textOf,
 } from './support/markup.ts';
 import {
@@ -615,7 +614,7 @@ describe('the name of the season and the website', () => {
     if (row === undefined) throw new Error(`No row ${id}`);
     return row.attributes.has('open');
   };
-  const PARTS = ['name', 'contacts', 'words', 'hero'];
+  const PARTS = ['name', 'contacts'];
   const WORDS = {
     action: 'words.set',
     state: 'announced',
@@ -628,8 +627,23 @@ describe('the name of the season and the website', () => {
   test('read, every part is closed; ?open= opens the one it names', async () => {
     const drawn = await website();
     for (const part of PARTS) expect(isOpen(drawn.body, part), part).toBe(false);
-    const asked = await open(WebsitePage, '/season/website?open=words');
-    for (const part of PARTS) expect(isOpen(asked.body, part), part).toBe(part === 'words');
+    const asked = await open(WebsitePage, '/season/website?open=contacts');
+    for (const part of PARTS) expect(isOpen(asked.body, part), part).toBe(part === 'contacts');
+  });
+
+  // docs/slices/P1-22.md, 3.8: the words and the picture of the season are written in Website and nowhere else. What
+  // these fields hold is tested in page-opening.render.test.ts.
+  test('P1-22. the words and the picture of the home page are led to, by whoever edits the pages', async () => {
+    const leads = (markup: string): string[] =>
+      tags(markup, 'a')
+        .map((link) => link.attributes.get('href') ?? '')
+        .filter((href) => href.startsWith('/website/home'));
+    const { body } = await website();
+    expect(leads(body)).toEqual([`/website/home?part=opening&season=${SEASON_ID}`]);
+    for (const action of ['words.set', 'hero.alt', 'hero.remove', 'use']) {
+      expect(formsPosting(body, action), action).toEqual([]);
+    }
+    expect(leads((await website({ as: COORDINATOR })).body)).toEqual([]);
   });
 
   test('the rows stand inside `.se-page`, which gives their fields the look and the size of a control', async () => {
@@ -651,116 +665,18 @@ describe('the name of the season and the website', () => {
     expect(picture?.attributes.get('height')).toBe('400');
   });
 
-  test('46. hero.alt with the box ticked and a text filled is 422, the texts kept, nothing saved', async () => {
-    const { status, to, body } = await post({
-      action: 'hero.alt',
-      decorative: 'yes',
-      'hero_alt.en': 'Example children playing in a field',
-      'hero_alt.ro': '',
-      'hero_alt.es': 'Niños de ejemplo jugando',
-    });
-    expect([status, to]).toEqual([422, undefined]);
-    expect(setHeroAsset).not.toHaveBeenCalled();
-    for (const part of PARTS) expect(isOpen(body, part), part).toBe(part === 'hero');
-    const form = onlyForm(body, 'hero.alt');
-    const box = form.inputs.get('decorative');
-    expect(box?.has('checked'), 'the box stays ticked, as posted').toBe(true);
-    expect(box?.get('aria-invalid')).toBe('true');
-    expect(describedBy(body, box)).toContain(t('season.fault.both'));
-    const areas = textAreas(form.markup);
-    expect(areas.get('hero_alt.en')?.text).toBe('Example children playing in a field');
-    expect(areas.get('hero_alt.es')?.text).toBe('Niños de ejemplo jugando');
-    expect(roleText(body, 'alert')).toContain(t('season.fault.both'));
-    expect(body).toContain(`href="#${box?.get('id') ?? '-'}"`);
-  });
-
-  test('46. the box ticked saves the picture as decorative, and not ticked its text', async () => {
-    const blank = { 'hero_alt.en': '  ', 'hero_alt.ro': '', 'hero_alt.es': '' };
-    const ticked = await post({ action: 'hero.alt', decorative: 'yes', ...blank });
-    expect(ticked.to).toBe('/season/website?done=hero.alt');
-    expect(vi.mocked(setHeroAsset).mock.calls[0]?.[1]).toMatchObject({ asset: HERO_ID, alt: null });
-    await post({ action: 'hero.alt', ...blank, 'hero_alt.en': 'Example children' });
-    expect(vi.mocked(setHeroAsset).mock.calls[1]?.[1]).toMatchObject({
-      alt: { en: 'Example children' },
-    });
-  });
-
-  test('46. the box is drawn as the text is stored', async () => {
-    const decorative = onlyForm((await website()).body, 'hero.alt');
-    expect(decorative.inputs.get('decorative')?.has('checked')).toBe(true);
-    for (const { text } of textAreas(decorative.markup).values()) expect(text).toBe('');
-    vi.mocked(getSeason).mockResolvedValue(
-      settingsSeason({
-        hero: {
-          asset: HERO_ID,
-          alt: { en: 'Example children by a lake', ro: 'Copii exemplu lângă un lac' },
-        },
-      }),
-    );
-    const written = onlyForm((await website()).body, 'hero.alt');
-    expect(written.inputs.get('decorative')?.has('checked')).toBe(false);
-    const areas = textAreas(written.markup);
-    expect(areas.get('hero_alt.en')?.text).toBe('Example children by a lake');
-    expect(areas.get('hero_alt.ro')?.text).toBe('Copii exemplu lângă un lac');
-    expect(areas.get('hero_alt.es')?.text).toBe('');
-  });
-
-  test('47. the sentences of a state and the alternative text are text areas; the headline is a line', async () => {
-    const { body } = await website();
-    const words = formsPosting(body, 'words.set');
-    expect(words.length).toBeGreaterThan(0);
-    const alt = textAreas(onlyForm(body, 'hero.alt').markup);
-    for (const language of ['en', 'ro', 'es']) {
-      for (const form of words) {
-        expect(textAreas(form.markup).has(`sentence.${language}`)).toBe(true);
-        expect(form.inputs.has(`headline.${language}`)).toBe(true);
-      }
-      expect(alt.has(`hero_alt.${language}`), `hero_alt.${language}`).toBe(true);
+  // What they say and what is refused in them is of test/page-opening.render.test.ts.
+  test('P1-22, 3.8. the words and the picture that open Home are no act of this address', async () => {
+    for (const fields of [
+      WORDS,
+      { action: 'hero.alt', 'hero_alt.en': 'Example children' },
+      { action: 'hero.remove' },
+    ]) {
+      const { status, to } = await post(fields);
+      expect([status, to], fields.action).toEqual([400, undefined]);
     }
-  });
-
-  test('47. each line break of a sentence and of the alternative text becomes one space', async () => {
-    const saved = await post({
-      ...WORDS,
-      'sentence.en': 'Registration opens soon.\r\nBring a friend.\nCome\rearly.',
-      'sentence.es': 'Pronto.\n\nVen.',
-    });
-    expect(saved.to).toBe('/season/website?done=words.set');
-    expect(vi.mocked(setWords).mock.calls[0]?.[1]).toMatchObject({
-      state: 'announced',
-      sentence: { en: 'Registration opens soon. Bring a friend. Come early.', es: 'Pronto.  Ven.' },
-    });
-    await post({
-      action: 'hero.alt',
-      'hero_alt.en': 'Example children\r\nplaying in a field',
-      'hero_alt.ro': 'Copii exemplu\rjucându-se',
-      'hero_alt.es': '',
-    });
-    expect(vi.mocked(setHeroAsset).mock.calls[0]?.[1]).toMatchObject({
-      alt: { en: 'Example children playing in a field', ro: 'Copii exemplu jucându-se' },
-    });
-  });
-
-  test('47. any other control character is refused beside the field, in its own open row, the text kept', async () => {
-    const { status, body } = await post({
-      ...WORDS,
-      'sentence.en': 'Registration\topens soon.',
-      'sentence.es': '',
-    });
-    expect(status).toBe(422);
     expect(setWords).not.toHaveBeenCalled();
-    expect(isOpen(body, 'words')).toBe(true);
-    expect(isOpen(body, 'words-announced')).toBe(true);
-    expect(isOpen(body, 'words-registration_open')).toBe(false);
-    const form = onlyForm(
-      body,
-      'words.set',
-      (each) => each.inputs.get('state')?.get('value') === 'announced',
-    );
-    const sentence = textAreas(form.markup).get('sentence.en');
-    expect(sentence?.text).toBe('Registration\topens soon.');
-    expect(sentence?.attributes.get('aria-invalid')).toBe('true');
-    expect(describedBy(body, sentence?.attributes)).toContain(t('season.fault.control_character'));
+    expect(setHeroAsset).not.toHaveBeenCalled();
   });
 
   test('P1-21. the place stands between the name and the address, with its words in each language', async () => {
@@ -797,60 +713,12 @@ describe('the name of the season and the website', () => {
     expect(body).toContain('href="#season-place-ro"');
   });
 
-  test('P1-21. the pictures to share stand under the hero picture, closed', async () => {
+  test('P1-21. the pictures to share stand under the contacts, closed', async () => {
     const { body } = await website();
-    const order = ['hero-title', 'pictures-title'].map((id) => body.indexOf(`id="${id}"`));
+    const order = ['contacts-title', 'pictures-title'].map((id) => body.indexOf(`id="${id}"`));
     expect(order.every((place) => place > -1)).toBe(true);
     expect(order[0]).toBeLessThan(order[1] ?? 0);
     expect(body).toMatch(/<a\b[^>]*href="[^"]*open=pictures#pictures"/);
-  });
-
-  describe("27. hero.use is offered only for this person's own ready image", () => {
-    const MINE = '5eed0006-0000-4000-8000-0000000000c2';
-    const OTHERS = '5eed0006-0000-4000-8000-0000000000c3';
-    const PENDING = '5eed0006-0000-4000-8000-0000000000c4';
-    const PDF = '5eed0006-0000-4000-8000-0000000000c5';
-    const ASSETS: Readonly<Record<string, MediaAsset>> = {
-      [HERO_ID]: HERO,
-      [MINE]: { ...HERO, id: MINE },
-      [OTHERS]: { ...HERO, id: OTHERS, uploadedBy: '5eed0006-0000-4000-8000-0000000000f2' },
-      [PENDING]: { ...HERO, id: PENDING, state: 'pending', variants: [], processedAt: null },
-      [PDF]: {
-        ...HERO,
-        id: PDF,
-        kind: 'pdf',
-        contentType: 'application/pdf',
-        width: null,
-        height: null,
-        variants: [],
-      },
-    };
-
-    /** The forms of the section opened with `?asset=<asset>` that post `use` with that asset. */
-    async function offered(asset: string): Promise<Form[]> {
-      vi.mocked(getAsset).mockImplementation((_client, id) => Promise.resolve(ASSETS[id] ?? null));
-      const drawn = await open(WebsitePage, `/season/website?asset=${asset}`);
-      expect(drawn.status).toBe(200);
-      return formsPosting(drawn.body, 'use').filter(
-        (form) => form.inputs.get('asset')?.get('value') === asset,
-      );
-    }
-
-    test('27. on a public season', async () => {
-      const [form, ...others] = await offered(MINE);
-      expect(others).toEqual([]);
-      expect(form?.attributes.get('action')).toBe(`${POSTS}/hero`);
-      expect(form?.inputs.get('expected')?.get('value')).toBe('7');
-      expect(await offered(OTHERS), "another person's picture").toEqual([]);
-      expect(await offered(PENDING), 'a picture not ready').toEqual([]);
-      expect(await offered(PDF), 'a file that is no image').toEqual([]);
-      expect(await offered(HERO_ID), 'the hero it already has').toEqual([]);
-    });
-
-    test('27. and on no draft, whose upload sets the hero at once', async () => {
-      vi.mocked(getSeason).mockResolvedValue(settingsSeason({ state: 'draft' }));
-      expect(await offered(MINE)).toEqual([]);
-    });
   });
 
   test('26. the season is shown on the website or taken off with the version it was drawn with, by the organisation alone', async () => {
@@ -1151,7 +1019,12 @@ describe('the addresses of before lead on in one step', () => {
     ['what was said on it', ListPage, '/admin/seasons?done=create', '/season?done=create'],
     ['the page of a season', SeasonPosts, POSTS, '/season'],
     ['its ages', SeasonPosts, `${POSTS}?open=ages`, '/season?open=ages'],
-    ['its words', SeasonPosts, `${POSTS}?open=words`, '/season/website?open=words'],
+    [
+      'its words, which are written in Website',
+      SeasonPosts,
+      `${POSTS}?open=words`,
+      `/website/home?part=opening&season=${SEASON_ID}`,
+    ],
     ['its hero', SeasonPosts, `${POSTS}?done=hero.use`, '/season/website?done=hero.use'],
     ['its state', StatePosts, `${POSTS}/state?done=state`, '/season/state?done=state'],
     ['its thanks', ThanksPosts, `${POSTS}/thanks`, '/season/thanks'],

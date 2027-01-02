@@ -829,6 +829,74 @@ let into the place: it has the same screens at those addresses, so a link to a m
   like the first with the version it was drawn from. A publication and a place in the list are said while they hold: the
   address stays in the browser, and an Undo pressed after somebody else took the act back would do the opposite.
 
+### The pages of the site
+
+The place Website opens with the pages (`docs/slices/P1-22.md`, 3.8; `docs/slices/P1-23.md`, section 4): `/website` is the
+list with the first page beside it, `/website/<key>` the page that is open, both behind `content.manage` for the
+organisation. `/admin/pages` and what stood under it lead on and keep their posts. One drawing (`EditorScreen.astro` of
+`components/page-editor`) answers the reads and a refused post.
+
+- What is open is the address (`view.ts`): `part` and `text` the part and the language that is written in, `show` what
+  stands at the right in place of the fields, `state` and `season` the opening of Home. Every press is a link or a form, so
+  each is there without a script, and each part then has its Save.
+- The page stands in the middle in a frame, drawn by the site's components with the draft's words: `canvas.astro`, one card
+  a part (`canvas-cards.ts`). On Home the cards stand in the order the site composes. What the site fills in from what is
+  published, or from the days of a season, says so on its card. Its one header is in
+  [hardening.md](hardening.md), "The page in our own frame".
+- A part is saved a moment after the last key (`typing.ts`, `save.ts`), and "Saved 09:20" stands after the title. A save
+  carries the mark of its part as it was drawn (`base.ts`): what somebody else changed in another part is taken in, and for
+  the same part both are shown and one is chosen (`Clash.astro`). Words that visitors read at once, those of a season, and
+  a page that waits for its publishing hour are not saved by a pause; they say so first and have their button. Two saves
+  of two parts at one moment wait for each other (`PAGE_LOCK`, taken by `draftToSave` before the draft is read).
+- What is typed stays in its field whatever a save meets, and the line under it says what that was: no answer, a session
+  that ended (with the way to sign in again, in another tab), a right that was taken, a part somebody removed. When the
+  draft was published or thrown away meanwhile, the editor is drawn again with the words in their field, and the next save
+  opens a new draft.
+- The first change of a page without a draft opens one. To remove a part, to throw the draft away, to publish and to put an
+  older version over a draft ask once (`Ask.astro`); the question before a publication has the day, and names a village
+  or a team that is still a secret.
+- A part changes its place by its handle, in the list and in the frame, or by "Up" and "Down".
+- The versions are a sheet with what changed, the hour and who it was: the name for whoever holds `roles.assign`, "You" or
+  "A colleague" for everybody else. Hours are written in the organisation's zone and, by `hours.ts`, in the reader's.
+- The opening of Home belongs to a season and is written here and nowhere else (`OpeningPanel.astro`, `opening.ts`), one
+  state at a time. `content.manage` is enough for a season visitors were told of, for its words and its picture, and for
+  nothing else of it: `pages/admin/pages/[key]/opening.astro` lets those acts through, and `season_guard` (0107) refuses
+  every other column. A season that is still a draft is written by whoever holds `seasons.manage`. Visitors read these
+  words as soon as they are saved, so what names a village, a team or a leader still a secret is asked about before that,
+  as it is before a page is published (`secretsSaid`), and not again while the words of that state name it already;
+  "Change it" gives the words back as they were typed.
+- On a phone the fields come first and the page is behind a button.
+- A page's visits of the last seven days stand in the list for whoever holds `statistics.visits`. `web` counts them where
+  it answers the page, a day, a page and a number (`page_visit`, 0107): no cookie is set, no address is kept and no two
+  visits are told apart. Browsers that fetch ahead and programs that name themselves are left out.
+  `/website/visits` has every page, with the visits of the whole site.
+
+### Testimonials and pictures
+
+Two views of the place Website (`docs/slices/P1-22.md`, 3.8; `docs/slices/P1-23.md`, section 4): `/website/testimonials`
+behind `testimonials.moderate` in any place, `/website/pictures` behind `content.manage` for the organisation. Their
+posts and their files stay under `/admin/testimonials` and `/admin/gallery`, whose GETs lead on. Each view is one drawing
+(`TestimonialsScreen.astro`, `PicturesScreen.astro` of `components/showcase`) for the list, the open record and a refused
+post; `told.ts` and `library.ts` read it in one transaction, with one record of what was read.
+
+- The strip of a testimonial names the first thing that keeps it off the site (`lackOf` of `told.ts`), and its button puts
+  that right; "Publish" is there once nothing is missing. After "Publish" and "Decline" the next one that waits opens,
+  with what was done and `Undo`, while that still stands.
+- Who gave the consent and how is chosen by hand: nothing is chosen beforehand, and half of it is refused. A new
+  testimonial may wait without one, and its row says so.
+- A testimonial names a region at most. `testimonial_names_place` (0108) compares its words, and what stands behind the
+  first name, with the places and the teams of every season; a match is refused when it is published, and the strip says
+  so before. It compares whole names as they are written in the list: a name with another ending is not recognised. The
+  place somebody typed is not drawn.
+- Pictures are one library for the site and the seasons. Each file goes up in a post of its own, one after the other
+  (`adding.ts`), and its line says what became of it; without a script one post takes ten. What is ready and has its
+  English words can be ticked, and "Publish" asks once for all of them whether whoever is seen on them agreed.
+- That consent is kept with the picture (`consent_recorded_at`, 0108), and the table refuses to show one without it. A
+  picture that was on the site before 0108 stays there, and its page says that none is written down; once it is taken off
+  it has no `Undo`, since it goes back only with one.
+- `pictureUses` names the pages and the seasons a picture stands in. To take a used one off the site asks first, with
+  the places that lose it and those that keep a copy of their own; to delete one always asks.
+
 Rules the kit keeps, which a page keeps too:
 
 - One primary action a screen (`Action kind="primary"`, or a button of the class `rw-btn--primary`).

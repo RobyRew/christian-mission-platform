@@ -1,12 +1,19 @@
 /**
  * The private files of the pages (docs/slices/P1-04.md, part 2, ruling 35): `GET`, under `content.manage`
- * for the organisation. It answers one variant of an image that some revision of some page uses (a row of
- * `page_revision_media`), from the private store, with `privateFileHeaders` (an attachment, never kept by a
- * cache, under a policy that runs nothing), which the editor's pictures and the preview draw. Any other
- * asset, a width or format the image has no variant in, or a variant missing from the store is 404 without
+ * for the organisation. It answers one variant of an image from the private store, with `privateFileHeaders` (an
+ * attachment, never kept by a cache, under a policy that runs nothing), which the editor's pictures and the page in its
+ * frame draw. The images are:
+ *
+ * - one that some revision of some page uses (a row of `page_revision_media`);
+ * - one a season opens the home page with, where the season is the reader's to see: visitors have been told of it, or
+ *   the reader prepares it (`preparesSeason`). An Editor is given the picture of no other;
+ * - one the reader uploaded and nothing names yet: the picture of the opening waits like that until it is put on the
+ *   site, and is shown to whoever sent it.
+ *
+ * Any other asset, a width or format the image has no variant in, or a variant missing from the store is 404 without
  * a body, with nothing said of which.
  *
- * Whether a revision uses the asset and the asset itself are read in one transaction of the actor
+ * Whether the asset is one of these and the asset itself are read in one transaction of the actor
  * (`asStaff`); the file is read after it ends, so that no connection is held while the bytes are sent.
  *
  * A failure of the services, the pool, the reads or the store is logged by its name and code under the
@@ -14,12 +21,15 @@
  * driver's error is not left to the framework, whose log line and page would carry its message.
  */
 import type { APIRoute } from 'astro';
+import type { Actor } from '@platform/core/access/authorize';
 import { createLogger } from '@platform/core/log';
+import { PUBLIC_STATES } from '@platform/core/season/states';
 import { getAsset, isAssetId, variantKey } from '@platform/media/assets';
 import { privateFileHeaders } from '@platform/media/serve';
 import { VARIANT_FORMATS, type VariantFormat } from '@platform/media/variants';
 import type pg from 'pg';
 
+import { preparesSeason } from '../../../../../components/page-editor/opening.ts';
 import { failureFields } from '../../../../../database.ts';
 import { asStaff } from '../../../../../staff.ts';
 import { appStores } from '../../../../../stores.ts';
@@ -43,13 +53,20 @@ function formatOf(value: string | undefined): VariantFormat | undefined {
   return VARIANT_FORMATS.find((format) => format === value);
 }
 
-/** Whether a revision of a page, draft or published, names the asset. */
-async function usedByAPage(client: pg.PoolClient, id: string): Promise<boolean> {
+/** Whether `actor` may see the image `id` in the editor: the three cases of the head of this file. */
+async function isTheirs(client: pg.PoolClient, actor: Actor, id: string): Promise<boolean> {
   const { rows } = await client.query<{ used: boolean }>(
-    `select exists (select 1 from page_revision_media where asset_id = $1) as used`,
-    [id],
+    `select exists (select 1 from page_revision_media where asset_id = $1)
+         or exists (select 1 from media_asset where id = $1 and uploaded_by = $2) as used`,
+    [id, actor.person],
   );
-  return rows[0]?.used === true;
+  if (rows[0]?.used === true) return true;
+  const { rows: seasons } = await client.query<{ id: string; told: boolean }>(
+    `select id, state::text = any ($2::text[]) as told from season where hero_asset_id = $1`,
+    [id, PUBLIC_STATES],
+  );
+  const prepares = preparesSeason(actor);
+  return seasons.some((season) => season.told || prepares(season.id));
 }
 
 export const GET = (async (context) => {
@@ -65,7 +82,7 @@ export const GET = (async (context) => {
   try {
     const { pool } = context.locals.services();
     const asset = await asStaff(pool, actor, 'content.manage', async (client) =>
-      (await usedByAPage(client, id)) ? getAsset(client, id) : null,
+      (await isTheirs(client, actor, id)) ? getAsset(client, id) : null,
     );
     if (asset?.kind !== 'image') return bare(404);
     const variant = asset.variants.find(

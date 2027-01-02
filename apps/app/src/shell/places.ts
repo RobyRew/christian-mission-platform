@@ -203,10 +203,13 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     drawing: 'website',
     group: 'organisation',
     pages: [
-      { page: '/admin/pages', view: 'panel.page.pages' },
-      { page: '/admin/testimonials', view: 'panel.page.testimonials' },
-      { page: '/admin/gallery', view: 'panel.tab.pictures' },
-      { page: '/admin/statistics/visits' },
+      // The list of the site's pages with the open one beside it. The addresses before lead on (docs/slices/P1-23.md,
+      // section 4).
+      { page: '/website', view: 'panel.page.pages' },
+      { page: '/website/testimonials', view: 'panel.page.testimonials' },
+      { page: '/website/pictures', view: 'panel.tab.pictures' },
+      // A link at the end of the title of the pages; the place itself for whoever sees the visits alone.
+      { page: '/website/visits' },
     ],
   },
   // Its pages are those of its sections (src/panel/nav.ts, `SECTIONS`).

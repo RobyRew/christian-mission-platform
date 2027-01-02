@@ -192,7 +192,7 @@ describe('a row of what waits', () => {
         'A testimonial to read, Example Camps 2026',
         ['Yesterday', 'plain'],
         'Open',
-        '/admin/testimonials/seven',
+        '/website/testimonials/seven?from=today',
       ],
       ['A song', 'A material not published', undefined, 'Open', '/materials/eight'],
     ]);

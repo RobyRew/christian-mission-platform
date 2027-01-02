@@ -113,7 +113,7 @@ Key columns and constraints only.
   row a Team Leader's own stands in the place of), `calendar_feed_token` (hashed, revocable). *(docs/slices/P1-22.md,
   question 7)*
 - `testimonial` (author, season, place, text, photo, status), `gallery_item` (source: upload, instagram,
-  facebook), `social_post` cache.
+  facebook; when the consent of who is seen on it was written down, and by whom), `social_post` cache.
 - `checklist_template`, `checklist_item`, `checklist_state` (person, season, item).
 - `rules_version`, `rules_ack` (person, version, time).
 
@@ -154,6 +154,9 @@ service's own database.
   referrer host (empty for none, `other` past 200 hosts of a kind in a day) and the count, with the first four
   as its key. No identifiers. `web_ro` adds to it through the function `count_stat` and reads nothing of it
   *(docs/slices/P1-10.md, part 2)*.
+- `page_visit` — the day in UTC, the page of the site and the count, with the first two as its key. No identifiers, no
+  country and no hour. `web_ro` adds to it through the function `count_page_visit` and reads nothing of it; `app` reads
+  the sums of a page through `page_visit_figures`, under `statistics.visits` *(docs/slices/P1-22.md, 3.8; migration 0107)*.
 
 ## 3. Database roles and row security
 

@@ -73,6 +73,7 @@ function testimonialOf(
     photo: null,
     status,
     consent,
+    namesPlace: false,
     publishedAt: null,
     version: 1,
     createdAt: new Date('2026-07-01T10:00:00Z'),

@@ -9,7 +9,7 @@ import type { SeasonState } from '@platform/core/season/states';
 import type { ReadinessItem } from '@platform/season/readiness';
 import type { Locale, Translate } from '@platform/i18n';
 
-import { pagePath } from '../page-editor/paths.ts';
+import { websitePath } from '../page-editor/paths.ts';
 import { pageName } from '../page-editor/words.ts';
 import { materialPath } from '../portal-resources/paths.ts';
 import { resourcePath } from '../resource-editor/paths.ts';
@@ -79,12 +79,16 @@ export interface ItemRow {
 /** The part of the page of the website that holds what an item is about (`?open=` of the page). */
 const PART_OF_CODE: Readonly<Record<string, string>> = {
   name_untranslated: 'name',
-  words_missing: 'words',
-  words_untranslated: 'words',
   contact_missing: 'contacts',
-  hero_missing: 'hero',
-  hero_not_ready: 'hero',
 };
+
+/** What the season says at the top of Home, which is written in the editor of that page alone. */
+const OPENING_CODES: ReadonlySet<string> = new Set([
+  'words_missing',
+  'words_untranslated',
+  'hero_missing',
+  'hero_not_ready',
+]);
 
 /** What the page of the dates holds. */
 const DATE_CODES: ReadonlySet<string> = new Set([
@@ -108,7 +112,7 @@ function mendPath(
   opens: Opens,
 ): string | undefined {
   if (item.page !== undefined) {
-    return opens('/admin/pages/[key]', { key: item.page }) ? pagePath(item.page) : undefined;
+    return opens('/website/[key]', { key: item.page }) ? websitePath(item.page) : undefined;
   }
   if (item.resource !== undefined) {
     if (!opens('/admin/resources/[resource]', { resource: item.resource })) return undefined;
@@ -123,6 +127,11 @@ function mendPath(
       : undefined;
   }
   if (DATE_CODES.has(item.code)) return `${SETTINGS_PATH}?season=${season}`;
+  if (OPENING_CODES.has(item.code)) {
+    return opens('/website/[key]', { key: 'home' })
+      ? `${websitePath('home')}?part=opening&season=${season}`
+      : undefined;
+  }
   const part = PART_OF_CODE[item.code];
   return part === undefined ? undefined : `${WEBSITE_PATH}?season=${season}&open=${part}`;
 }

@@ -81,6 +81,8 @@ const REGION_NAME = (() => {
 const SETTINGS_PATH = '/season';
 const WEBSITE_PATH = '/season/website';
 const STATE_PATH = '/season/state';
+/** The editor of the home page, where the words of a season's states are written. */
+const OPENING_PATH = '/website/home';
 const NEW_PATH = '/admin/seasons/new';
 /** The regions stand over the churches, on a section of Settings. */
 const REGIONS_PATH = '/settings/churches';
@@ -282,10 +284,9 @@ async function enrolSam(page: Page): Promise<void> {
 /**
  * The page carries no script of its own: the frame has the search's, and the sheet that asks its own, which opens
  * what the server drew as a modal one (docs/panel.md). The first test runs with script turned off, so neither runs.
- * `parts` is how many parts of the page bring one, as the field for a photograph of the website does.
  */
-async function expectNoScript(page: Page, parts = 0): Promise<void> {
-  await expect(page.locator('main script')).toHaveCount(parts);
+async function expectNoScript(page: Page): Promise<void> {
+  await expect(page.locator('main script')).toHaveCount(0);
 }
 
 /** The status line of `?done` (ruling 26), above whatever else a section tells in the same way. */
@@ -427,40 +428,57 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
 
     // The place given to the new season stands with its name.
     await press(page, sectionLink(page, en['season.settings.website']), WEBSITE_PATH);
-    await expectNoScript(page, 1);
+    await expectNoScript(page);
     await openRow(page, page.locator('details#name'));
     const place = page.getByRole('group', { name: en['season.field.place'], exact: true });
     await expect(place.getByLabel(en['season.language.en'])).toHaveValue('Example Valley');
     await expect(place.getByLabel(en['season.language.ro'])).toHaveValue('Valea Exemplu');
 
-    // The words of the announced state, in the three languages: its part opens, then the state's row.
-    await openRow(page, page.locator('details#words'));
-    await openRow(page, page.locator('details#words-announced'));
-    const words = page
-      .getByRole('region', { name: en['season.section.words'] })
-      .getByRole('form', { name: en['season.state.announced'], exact: true });
-    const headline = words.getByRole('group', { name: en['season.field.headline'] });
-    await typeInto(page, headline.getByLabel(en['season.language.en']), 'Example camps are coming');
-    await openTranslations(page, headline);
-    await typeInto(page, headline.getByLabel(en['season.language.ro']), 'Taberele exemplu vin');
-    await typeInto(page, headline.getByLabel(en['season.language.es']), 'Llegan los campamentos');
-    const sentence = words.getByRole('group', { name: en['season.words.sentence'] });
-    await typeInto(page, sentence.getByLabel(en['season.language.en']), 'Registration opens soon.');
+    // The words of the announced state, in the three languages. They are the opening of the home page, which is written in
+    // the editor of that page alone (docs/slices/P1-22.md, 3.8): the row leads there, for this season.
+    const section = page.url();
     await press(
       page,
-      words.getByRole('button', { name: en['season.button.saveWords'] }),
-      WEBSITE_PATH,
-    );
-    await expect(statusLine(page)).toHaveText(en['season.done.words.set']);
-    await openRow(page, page.locator('details#words'));
-    await openRow(page, page.locator('details#words-announced'));
-    await expect(
       page
-        .getByRole('region', { name: en['season.section.words'] })
-        .getByRole('form', { name: en['season.state.announced'], exact: true })
-        .getByRole('group', { name: en['season.field.headline'] })
-        .getByLabel(en['season.language.en']),
-    ).toHaveValue('Example camps are coming');
+        .getByRole('main')
+        .getByRole('link', { name: new RegExp(`^${en['season.section.opening']}`, 'u') }),
+      OPENING_PATH,
+    );
+    await press(
+      page,
+      page.getByRole('link', { name: new RegExp(`^${en['website.state.announced']}`, 'u') }),
+      OPENING_PATH,
+    );
+    await expect(page).toHaveURL((url) => url.searchParams.get('state') === 'announced');
+    const words = page.locator('#fields');
+    const headline = words.getByLabel(new RegExp(`^${en['content.field.headline']}`, 'u'));
+    const save = words.getByRole('button', { name: en['content.button.save'], exact: true });
+    const language = (code: string) =>
+      page
+        .getByRole('navigation', { name: en['website.language'], exact: true })
+        .locator(`a[lang="${code}"]`);
+    await typeInto(page, headline, 'Example camps are coming');
+    await typeInto(
+      page,
+      words.getByLabel(new RegExp(`^${en['content.field.sentence']}`, 'u')),
+      'Registration opens soon.',
+    );
+    await press(page, save, OPENING_PATH);
+    await expect(page.getByText(en['season.done.words.set'], { exact: true })).toBeVisible();
+    for (const [code, text] of [
+      ['ro', 'Taberele exemplu vin'],
+      ['es', 'Llegan los campamentos'],
+    ] as const) {
+      await press(page, language(code), OPENING_PATH);
+      await expect(page).toHaveURL((url) => url.searchParams.get('text') === code);
+      await typeInto(page, headline, text);
+      await press(page, save, OPENING_PATH);
+      await expect(page.getByText(en['season.done.words.set'], { exact: true })).toBeVisible();
+    }
+    await press(page, language('en'), OPENING_PATH);
+    await expect(page).toHaveURL((url) => !url.searchParams.has('text'));
+    await expect(headline).toHaveValue('Example camps are coming');
+    await page.goto(section);
 
     // The readiness now: nothing blocks; the warnings are listed, and the announcement is offered.
     await press(page, backToDates(page), SETTINGS_PATH);
@@ -617,15 +635,8 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       main: (typeof screens)[number][2],
     ): Promise<void> {
       // The bar of the changes brings its script. The page of the churches has that one,
-      // the rows of its list, and the name of a church that completes itself. The website, in its three rows here, has
-      // that of the field for a photograph. No other section has one of its own.
-      const oneOfTheirs = [
-        'season',
-        'season-teams',
-        'season-website',
-        'season-name',
-        'season-pictures',
-      ];
+      // the rows of its list, and the name of a church that completes itself. No other section has one of its own.
+      const oneOfTheirs = ['season', 'season-teams'];
       const scripts = screen === 'regions' ? 3 : oneOfTheirs.includes(screen) ? 1 : 0;
       await expect(page.locator('main script'), screen).toHaveCount(scripts);
       await expectScreenRules(screen, width);

@@ -184,6 +184,13 @@ test.describe('the apply action at 375 by 667', { tag: HOME_TAG }, () => {
     await expect(pill).toBeVisible();
     await expect(pill).toHaveAttribute('href', APPLY);
 
+    // The call at the end of the page is the same action: while it is in sight the bar does not say it twice.
+    const last = page.locator('main [data-apply-end]');
+    await expect(last).toHaveCount(1);
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await expect(pill).toBeHidden();
+
     await page.evaluate(() => {
       window.scrollTo(0, 0);
     });
@@ -204,6 +211,38 @@ test.describe('the apply action at 375 by 667', { tag: HOME_TAG }, () => {
       expect(await fitsTheScreen(page)).toBe(true);
     });
   });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The length of the page (docs/slices/P1-22.md, 3.14)
+// ---------------------------------------------------------------------------------------------------------
+
+test.describe('the length of the page on a phone', { tag: HOME_TAG }, () => {
+  const PHONE = { width: 390, height: 844 };
+  test.use({ viewport: PHONE });
+  test.beforeAll(resetHome);
+
+  for (const locale of LOCALES) {
+    test(`is at most five screens, with at most five questions (${locale})`, async ({ page }) => {
+      await page.goto(`${HOME}?lang=${locale}`);
+      await entranceDone(page);
+      await scrollToTheEnd(page);
+
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+        5 * PHONE.height,
+      );
+      expect(await page.locator('main details').count()).toBeLessThanOrEqual(5);
+    });
+
+    test(`ends with the action and Share on one line at 320 px (${locale})`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(`${HOME}?lang=${locale}`);
+      const action = await box(page.locator('main [data-apply-end]'));
+      const share = await box(page.locator('main [data-share-open]'));
+      expect(Math.abs(share.y - action.y)).toBeLessThanOrEqual(1);
+      expect(share.x).toBeGreaterThanOrEqual(action.x + action.width);
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -560,6 +599,7 @@ test.describe('the final apply call in registration_open', { tag: HOME_TAG }, ()
     const after = await sectionsAfterHero(page);
     expect(after.at(-1) ?? '').toContain(DEFAULT_FINAL_LINE);
     const last = page.locator('main [data-closing-action]');
+    await expect(last.locator('[data-apply-end]')).toHaveCount(1);
     await expect(last.getByRole('link', { name: 'Apply', exact: true })).toHaveAttribute(
       'href',
       APPLY,
@@ -1024,6 +1064,79 @@ test.describe('the facts for a visitor whose browser names no country', { tag: H
     expect(
       (await context.cookies()).map(({ name }) => name).filter((name) => name !== 'lang'),
     ).toEqual([]);
+  });
+
+  // The tick of the chip chosen had made it wider: on a phone the last region fell onto a second line, and
+  // everything under the facts moved by the height of a chip.
+  test('moves nothing of the page when a region is chosen, at 390 px', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(HOME);
+    await entranceDone(page);
+    const before = (await box(facts(page))).height;
+    for (const region of ['East', 'West', 'Americas']) {
+      await facts(page).locator('label').filter({ hasText: region }).click();
+      await expect(facts(page).getByRole('radio', { name: region })).toBeChecked();
+      expect((await box(facts(page))).height, region).toBe(before);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Who looks after you (docs/slices/P1-22.md, 3.14)
+// ---------------------------------------------------------------------------------------------------------
+
+test.describe('the people who look after you, on a phone', { tag: HOME_TAG }, () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test.afterAll(async () => {
+    await resetHome();
+  });
+
+  // The way to write to somebody took all the room its words asked for: beside a long first name what stands at the
+  // person's name had a letter to a line, and a page with twelve such people was fifty-eight screens high.
+  test('puts the way to write to somebody under a long name, and keeps the name in lines', async ({
+    page,
+  }) => {
+    await publishHome([
+      ...(await homeBlocks()),
+      {
+        key: 'bfixcare001',
+        type: 'rule_cards',
+        cards: [
+          {
+            tone: 'do',
+            title: { en: 'Nobody goes alone' },
+            items: [{ key: 'ifixcare001', text: { en: 'There are always two of you' } }],
+          },
+        ],
+      },
+      {
+        key: 'bfixpeople1',
+        type: 'people',
+        people: [
+          { name: 'Dan Example', role: { en: 'Director' }, contact: 'general' },
+          {
+            name: 'Maximiliana-Alexandrina Example of the Lowlands',
+            role: { en: 'Children’s programme' },
+            contact: 'general',
+          },
+        ],
+      },
+    ]);
+    await page.goto(HOME);
+    const people = page.locator('[data-home-care] li').filter({ has: page.getByRole('link') });
+    await expect(people).toHaveCount(2);
+
+    const short = people.first();
+    const name = await box(short.getByText('Dan Example'));
+    const beside = await box(short.getByRole('link', { name: 'Write to Dan' }));
+    expect(beside.x).toBeGreaterThan(name.x + name.width);
+
+    const long = people.last();
+    const words = await box(long.getByText('Maximiliana-Alexandrina Example'));
+    const under = await box(long.getByRole('link', { name: 'Write to Maximiliana-Alexandrina' }));
+    expect(words.width).toBeGreaterThan(200);
+    expect(under.y).toBeGreaterThanOrEqual(words.y + words.height);
+    expect(await fitsTheScreen(page)).toBe(true);
   });
 });
 

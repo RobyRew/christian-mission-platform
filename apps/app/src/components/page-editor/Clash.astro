@@ -1,0 +1,54 @@
+---
+/**
+ * Two people wrote in one part at the same time (docs/slices/P1-22.md, 3.8): what this person typed and was not saved,
+ * and what stands there now, field by field where they differ. One is kept. Nobody is named: who else writes the pages is
+ * not told to an Editor.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+
+import type { Differing } from './clash.ts';
+
+interface Props {
+  differing: readonly Differing[];
+  /** Where keeping one's own posts, and what it sends: the part as it was typed. */
+  action: string;
+  fields: readonly (readonly [name: string, value: string])[];
+  /** Where keeping the other leads: the part as it stands. */
+  theirs: string;
+  locale: Locale;
+}
+
+const { differing, action, fields, theirs, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<section class="wb-clash" role="alert" aria-labelledby="clash-title">
+  <h3 id="clash-title">{t('website.clash.title')}</h3>
+  <div class="wb-clash-side">
+    <h4>{t('website.clash.yours')}</h4>
+    {differing.map(({ label, yours }) => (
+      <p>
+        <span class="wb-clash-field">{label}</span>
+        {yours === '' ? t('website.clash.empty') : yours}
+      </p>
+    ))}
+    <form method="post" action={action}>
+      {fields.map(([name, value]) => (
+        <input type="hidden" name={name} value={value} />
+      ))}
+      <Action>{t('website.clash.keepYours')}</Action>
+    </form>
+  </div>
+  <div class="wb-clash-side">
+    <h4>{t('website.clash.theirs')}</h4>
+    {differing.map(({ label, theirs: other }) => (
+      <p>
+        <span class="wb-clash-field">{label}</span>
+        {other === '' ? t('website.clash.empty') : other}
+      </p>
+    ))}
+    <Action href={theirs}>{t('website.clash.keepTheirs')}</Action>
+  </div>
+</section>

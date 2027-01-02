@@ -1,0 +1,253 @@
+---
+/**
+ * One picture as it is described (docs/slices/P2-09.md, PUB-08; docs/slices/P1-22.md, 3.8, repair 32): the picture, what
+ * it shows and the words under it in three languages with what is missing named, its season, the word of who is seen on
+ * it, and where it is used. All of it is one form, which the strip under it saves, or saves and publishes.
+ *
+ * - One language is drawn at a time, chosen with the chips over the fields; the style does it, so no script is needed,
+ *   and every field is posted. Where the style cannot, the three stand under each other.
+ * - That everyone who can be recognised agreed is ticked by hand, and is not ticked beforehand. While the picture is on
+ *   the site it is a line with its day; one that was there before it was asked says that nothing is written down.
+ */
+import { ALT_MOST, CAPTION_MOST, LANGUAGES, wordsIn } from '@platform/showcase/input';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Tick from '@platform/ui/components/Tick.astro';
+
+import type { Values } from '../staff/form.ts';
+import type { OpenPicture } from './library.ts';
+import { pictureImagePath } from './paths.ts';
+import { usesText } from './uses.ts';
+import { dayText, LANGUAGE_WORDS } from './words.ts';
+
+interface Props {
+  open: OpenPicture;
+  /** The id of its form, which the strip sends. */
+  id: string;
+  action: string;
+  values: Values;
+  faults: readonly string[];
+  locale: Locale;
+}
+
+const { open, id, action, values, faults, locale } = Astro.props;
+const { item, seasons, uses } = open;
+const t = translator(locale);
+const value = (field: string): string => values[field] ?? '';
+const wrong = (field: string): boolean => faults.includes(field);
+const filled = (field: string): boolean => value(field).trim() !== '';
+const captioned = LANGUAGES.some((language) => filled(`caption.${language}`));
+/** How many texts a language still wants: what the picture shows, and the words under it where there are any. */
+const missing = (language: string): number =>
+  [filled(`alt.${language}`), !captioned || filled(`caption.${language}`)].filter((each) => !each)
+    .length;
+const shows = item.alt === null ? undefined : wordsIn(item.alt, locale);
+const shown = item.publishedAt !== null;
+const agreed = shown && item.consentAt !== null;
+const { state } = item.asset;
+const { post } = item;
+---
+
+<div class="se-page sc-record">
+  <div
+    data-preparing={state === 'ready' || state === 'failed' ? undefined : pictureImagePath(item.id)}
+  >
+    {state === 'ready' ? (
+      <img
+        class="sc-picture sc-picture--whole"
+        src={pictureImagePath(item.id)}
+        alt={shows?.text ?? ''}
+        lang={shows?.lang}
+        width={item.asset.width ?? undefined}
+        height={item.asset.height ?? undefined}
+      />
+    ) : (
+      <p
+        class:list={[
+          'sc-picture',
+          'sc-picture--none',
+          'sc-picture--says',
+          state === 'failed' && 'sc-warn',
+        ]}
+      >
+        {t(state === 'failed' ? 'showcase.photo.failed' : 'showcase.tile.preparing')}
+      </p>
+    )}
+  </div>
+
+  <form method="post" action={action} id={id} class="sc-form sc-tongues">
+    <input type="hidden" name="expected" value={String(item.version)} />
+    {/* Enter in a field presses the first button of a form: here it saves, and neither publishes nor takes away. */}
+    <button
+      type="submit"
+      class="pn-hidden"
+      name="action"
+      value="gallery.save"
+      tabindex="-1"
+      aria-hidden="true"
+    ></button>
+    <ChoiceChips
+      type="radio"
+      name="tongue"
+      legend={t('showcase.tongues')}
+      legendHidden
+      options={LANGUAGES.map((language) => ({
+        value: language,
+        label: `${t(LANGUAGE_WORDS[language])}${missing(language) === 0 ? '' : ` ${String(missing(language))}`}`,
+        checked: language === 'en',
+      }))}
+    />
+    {LANGUAGES.map((language) => (
+      <div
+        class="sc-tongue"
+        role="group"
+        aria-label={t(LANGUAGE_WORDS[language])}
+        data-tongue={language}
+      >
+        <div class="se-field">
+          <label class="se-label" for={`alt-${language}`}>
+            {t('showcase.field.alt')}
+          </label>
+          <input
+            id={`alt-${language}`}
+            name={`alt.${language}`}
+            lang={language}
+            maxlength={String(ALT_MOST)}
+            value={value(`alt.${language}`)}
+            aria-describedby={`alt-${language}-note`}
+            aria-invalid={wrong('alt') && language === 'en' ? 'true' : undefined}
+          />
+          <p
+            class:list={[
+              'sc-note',
+              !filled(`alt.${language}`) && language !== 'en' && 'sc-warn',
+              wrong('alt') && language === 'en' && 'se-fault',
+            ]}
+            id={`alt-${language}-note`}
+          >
+            {wrong('alt') && language === 'en'
+              ? t('showcase.fault.alt')
+              : language === 'en' || filled(`alt.${language}`)
+                ? t('showcase.hint.shows')
+                : t(`showcase.none.${language}`)}
+          </p>
+        </div>
+        <div class="se-field">
+          <label class="se-label" for={`caption-${language}`}>
+            {t('showcase.field.caption')}
+          </label>
+          <input
+            id={`caption-${language}`}
+            name={`caption.${language}`}
+            lang={language}
+            maxlength={String(CAPTION_MOST)}
+            value={value(`caption.${language}`)}
+            aria-describedby={`caption-${language}-note`}
+            aria-invalid={wrong('caption') && language === 'en' ? 'true' : undefined}
+          />
+          <p
+            class:list={[
+              'sc-note',
+              captioned && !filled(`caption.${language}`) && language !== 'en' && 'sc-warn',
+              wrong('caption') && language === 'en' && 'se-fault',
+            ]}
+            id={`caption-${language}-note`}
+          >
+            {wrong('caption') && language === 'en'
+              ? t('showcase.fault.caption')
+              : captioned && !filled(`caption.${language}`) && language !== 'en'
+                ? t(`showcase.none.${language}`)
+                : t('showcase.hint.empty')}
+          </p>
+        </div>
+      </div>
+    ))}
+
+    {seasons.length > 0 && (
+      <ChoiceChips
+        type="radio"
+        name="season"
+        legend={t('showcase.field.season')}
+        invalid={wrong('season')}
+        options={[
+          ...seasons.map((season) => ({
+            value: season.id,
+            label: wordsIn(season.name, locale).text,
+            checked: value('season') === season.id,
+          })),
+          { value: '', label: t('showcase.none.season'), checked: value('season') === '' },
+        ]}
+      />
+    )}
+
+    {agreed || (
+      <div class="sc-agrees">
+        <input type="hidden" name="consentAsked" value="yes" />
+        <Tick
+          id="picture-consent"
+          name="consent"
+          value="yes"
+          checked={value('consent') === 'yes'}
+          label={t('showcase.agreed.picture')}
+          invalid={wrong('consent')}
+          describedby={wrong('consent') ? 'picture-consent-fault' : undefined}
+        />
+        {wrong('consent') && (
+          <p class="se-fault" id="picture-consent-fault">
+            {t('showcase.fault.consent')}
+          </p>
+        )}
+      </div>
+    )}
+  </form>
+
+  <dl class="sc-facts">
+    {(agreed || shown) && (
+      <div>
+        <dt>{t('showcase.field.consent')}</dt>
+        <dd class:list={[item.consentAt === null && 'sc-warn']}>
+          {item.consentAt === null
+            ? t('showcase.agree.none')
+            : t('showcase.agree.on', { day: dayText(locale, item.consentAt) })}
+        </dd>
+      </div>
+    )}
+    <div>
+      <dt>{t('showcase.field.used')}</dt>
+      <dd class:list={[uses.length === 0 && 'sc-quiet']}>
+        {uses.length === 0
+          ? t('showcase.used.nowhere')
+          : usesText(t, locale, uses).map((line) => <span class="sc-use">{line}</span>)}
+      </dd>
+    </div>
+    {post !== null && (
+      <div>
+        <dt>{t('showcase.field.post')}</dt>
+        <dd>
+          {post.caption !== null && <p>{post.caption}</p>}
+          {(post.likes !== null || post.comments !== null) && (
+            <p class="sc-quiet">
+              {[
+                ...(post.likes === null
+                  ? []
+                  : [t('showcase.public.likes', { count: String(post.likes) })]),
+                ...(post.comments === null
+                  ? []
+                  : [t('showcase.public.comments', { count: String(post.comments) })]),
+              ].join(', ')}
+            </p>
+          )}
+          {post.permalink !== null && (
+            <a class="se-link" href={post.permalink} rel="noreferrer">
+              {t(
+                item.source === 'facebook'
+                  ? 'showcase.public.onFacebook'
+                  : 'showcase.public.onInstagram',
+              )}
+            </a>
+          )}
+        </dd>
+      </div>
+    )}
+  </dl>
+</div>

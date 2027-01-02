@@ -1,0 +1,811 @@
+/*
+ * The place Website, view Pages (docs/slices/P1-23.md, section 4 and picture 35): the pages at the left, the page as
+ * visitors see it on a well in the middle, the fields of the part that is open at the right. `wb-` names what is its own.
+ *
+ * At a desk the three stand side by side and the page scrolls in its own frame. Under 80 rem the list stands beside the
+ * page at the place's own address, and the fields beside it at the address of a page. On a phone each has the screen to
+ * itself: the list, then the fields, and the page behind a button of the foot.
+ */
+.wb {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+/* ---- What one sees of the three ------------------------------------------------------------------------- */
+
+@media (max-width: 63.999rem) {
+  .wb[data-shows='list'] > :is(.wb-real, .wb-edit),
+  .wb[data-shows='fields'] > :is(.wb-pages, .wb-real),
+  .wb[data-shows='page'] > :is(.wb-pages, .wb-edit) {
+    display: none;
+  }
+
+  /* However little there is to fill in, the actions stay at the foot of the screen. */
+  .pn .pn-main:has(.wb:not([data-shows='list'])) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-block-end: calc(env(safe-area-inset-bottom) + 0.5rem);
+  }
+
+  .pn-page:has(> .wb:not([data-shows='list'])),
+  .wb.wb:not([data-shows='list']) {
+    flex: 1 0 auto;
+  }
+
+  .wb[data-shows='fields'] {
+    align-content: start;
+  }
+
+  /* The page has what the title and the foot leave of the window and scrolls in its frame. Were it any higher, bringing
+     the open part into sight there would push the title out of this page as well. */
+  .pn-page:has(> .wb[data-shows='page']),
+  .wb.wb[data-shows='page'] {
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Alone on the screen, the list has no page open beside it. */
+  .wb[data-shows='list'] > .wb-pages a[aria-current] {
+    background: none;
+  }
+
+  .wb[data-shows='page'] {
+    align-content: stretch;
+  }
+
+  .wb[data-shows='page'] > .wb-real {
+    height: auto;
+    min-height: 16rem;
+  }
+
+  /* The title has its line, and the views, what is saved and the search the next one: the moment of a save changes its
+     words as one types, and would push the search to another line and back. */
+  .pn:has(.wb) .pn-head > .pn-titled {
+    flex: 1 1 calc(100% - var(--mp-target) - 0.625rem);
+    min-width: min-content;
+  }
+
+  .pn:has(.wb) .pn-head > .sh-line {
+    flex: 1 1 60%;
+  }
+
+  .pn:has(.wb) .pn-head > .sr-open--small {
+    margin-inline-end: calc(-1 * (var(--mp-target) + 0.375rem));
+  }
+
+  /* The page and its actions are at the foot, and the visits with the list. */
+  .pn:has(.wb:not([data-shows='list'])) :is(.wb-week, .wb-see, .pn-head .wb-publish),
+  .pn:has(.wb[data-shows='list']) :is(.wb-see, .wb-stamp, .pn-head .wb-publish) {
+    display: none;
+  }
+}
+
+/* A question stands over the page and takes no row of it. */
+.wb > :is(.pe-leave, [data-own-words], [data-dates]) {
+  display: contents;
+}
+
+@media (min-width: 64rem) {
+  /* The place is as high as the window, whatever lines stand over the three, and each of the three moves by itself. */
+  .sh:not(.pt--one) .pn-main:has(.wb) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-block-end: calc(var(--sh-edge) + 1.25rem);
+  }
+
+  .pn-page:has(> .wb) {
+    flex: 1;
+    min-height: 0;
+    container: website / inline-size;
+  }
+
+  .wb {
+    flex: 1;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 19.75rem;
+    min-height: 24rem;
+  }
+
+  .wb-pages {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .wb[data-shows='list'] {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+
+  .wb-foot {
+    display: none;
+  }
+}
+
+@media (min-width: 64rem) and (max-width: 79.999rem) {
+  .wb[data-shows='list'] > .wb-edit,
+  .wb:not([data-shows='list']) > .wb-pages {
+    display: none;
+  }
+}
+
+@media (min-width: 80rem) {
+  .wb,
+  .wb[data-shows='list'] {
+    grid-template-columns: 11rem minmax(0, 1fr) 19.75rem;
+  }
+
+  /* The list is the way back. */
+  .pn:has(.wb) .pn-back {
+    display: none;
+  }
+}
+
+/* ---- The end of the title's line ------------------------------------------------------------------------- */
+
+.wb-week {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+/* Beside the one action of the page, a quiet one. */
+.wb-see.pk-button {
+  border-color: transparent;
+  background: var(--mp-press);
+}
+
+.wb-stamp {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two facts that have nothing to do with each other. */
+@media (min-width: 64rem) {
+  .wb-week + .wb-stamp {
+    margin-inline-start: 0.75rem;
+  }
+}
+
+.wb-publish[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .wb-week:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+}
+
+/* ---- The pages ------------------------------------------------------------------------------------------- */
+
+.wb-pages ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wb-pages a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.8125rem;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.wb-pages strong {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 620;
+}
+
+/* The name at one end of the line and the visits at the other; what does not fit goes under it. */
+.wb-pages-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 0.5rem;
+}
+
+.wb-pages span {
+  font-weight: 400;
+}
+
+.wb-pages span:not(.pe-lacks) {
+  color: var(--ink-2);
+}
+
+.wb-pages .pe-lacks {
+  font-weight: 560;
+}
+
+.wb-pages span[hidden] {
+  display: none;
+}
+
+/* ---- The page as visitors see it ------------------------------------------------------------------------- */
+
+.wb-real {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  height: calc(100dvh - 14rem);
+  min-height: 24rem;
+  border-radius: 1.25rem;
+  background: var(--mp-well);
+  overflow: clip;
+}
+
+.wb-sheet {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0.5rem;
+}
+
+.wb-sheet iframe {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0.875rem;
+  background: transparent;
+  color-scheme: inherit;
+}
+
+.wb-band {
+  margin: 0;
+  padding: 0.6875rem 1.125rem;
+  background: var(--ink);
+  color: var(--mp-sheet);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---- The column of the fields ---------------------------------------------------------------------------- */
+
+.wb-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 64rem) {
+  .wb-real {
+    height: auto;
+    min-height: 0;
+  }
+
+  /* The column scrolls by itself, so the page beside it stays where it is. */
+  .wb-edit {
+    box-sizing: border-box;
+    min-height: 0;
+    /* The ring of a field that has the focus is drawn outside it, and so is the ground of a row. */
+    margin: -0.25rem -0.75rem;
+    padding: 0.25rem 0.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+.wb-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.wb-head h2 {
+  /* A name of one long word breaks; the button beside it stays on the screen. */
+  min-width: 0;
+  padding-block: 0.375rem;
+  font-size: 1.25rem;
+  font-weight: 680;
+  letter-spacing: -0.022em;
+  line-height: 1.25;
+}
+
+.wb-head h2:focus {
+  outline: none;
+}
+
+.wb-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: -0.125rem -0.625rem 0 0;
+  border-radius: 9999rem;
+  color: var(--ink-2);
+}
+
+.wb-languages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.wb-seg {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  padding: 0.1875rem;
+  border-radius: 0.875rem;
+  background: var(--mp-press);
+}
+
+.wb-seg a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: 2.125rem;
+  padding: 0 0.6875rem;
+  border-radius: 0.6875rem;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .wb-seg a {
+    min-height: var(--mp-target);
+  }
+}
+
+.wb-seg a[aria-current] {
+  background: var(--rw-thumb);
+  box-shadow: var(--rw-thumb-sh);
+  color: var(--ink);
+}
+
+.wb-seg b {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.wb-seg b[hidden],
+.pe-lacks[hidden] {
+  display: none;
+}
+
+.wb-next {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.wb-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* Where a script runs a part is saved as it is typed: its button is there without one, and on a page that waits. */
+.wb-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+}
+
+.wb-told {
+  flex: 1 1 10rem;
+  color: var(--rw-danger);
+  font-size: 0.875rem;
+}
+
+/* What can be done about it stands under the sentence, as the buttons of the app. */
+.wb-told-ways {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline: -0.75rem;
+}
+
+.wb-told-ways .pk-button {
+  padding-inline: 0.75rem;
+}
+
+.wb-told:empty,
+.wb[data-live] .wb-fields:not([data-waits]) .wb-save:not(.wb-save--own) > .pk-button {
+  display: none;
+}
+
+.wb[data-live] .wb-save:not(.wb-save--own):has(.wb-told:empty):not([data-waits] *) {
+  display: none;
+}
+
+/* What was not saved, and why, is seen from every field, however far down the form ends: over the foot of a phone, and
+   at the end of the column beside the page. */
+.wb[data-live] .wb-save:not(.wb-save--own):has(> .wb-told:not(:empty)) {
+  position: sticky;
+  z-index: 21;
+  inset-block-end: calc(env(safe-area-inset-bottom) + 5.75rem);
+  padding-block: 0.25rem;
+  background: var(--mp-sheet);
+}
+
+/* The foot goes with the page here (../panel/record.css). */
+@media (max-height: 32rem), (max-width: 18rem) {
+  .wb[data-live] .wb-save:not(.wb-save--own):has(> .wb-told:not(:empty)) {
+    inset-block-end: 0;
+  }
+}
+
+@media (min-width: 64rem) {
+  .wb[data-live] .wb-save:not(.wb-save--own):has(> .wb-told:not(:empty)) {
+    inset-block-end: -0.25rem;
+  }
+}
+
+.wb-part-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-inline: -0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.wb-part-tools .pk-button {
+  padding-inline: 0.75rem;
+  color: var(--ink-2);
+}
+
+/* ---- The parts of the page ------------------------------------------------------------------------------- */
+
+.wb-edit :is(.wb-parts, .wb-versions, .wb-states ul, .wb-add ul) {
+  padding: 0;
+  list-style: none;
+}
+
+.wb-edit :is(.wb-parts, .wb-versions, .wb-states ul) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin-inline: -0.75rem;
+}
+
+.wb-parts li {
+  position: relative;
+  border-radius: 0.8125rem;
+}
+
+.wb-parts a,
+.wb-versions a,
+.wb-states a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.8125rem;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.wb-parts li[data-drag] a {
+  padding-inline-end: 3rem;
+}
+
+/* A part that is taken by its handle is moved, and no words are marked on the way. */
+.wb-grip,
+.wb-parts:has([data-in-hand]) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:is(.wb-parts, .wb-versions, .wb-states) strong {
+  font-size: 0.9375rem;
+  font-weight: 620;
+}
+
+:is(.wb-parts, .wb-versions, .wb-states) a > span {
+  font-weight: 400;
+}
+
+:is(.wb-parts, .wb-versions, .wb-states) a > span:not(.pe-lacks) {
+  color: var(--ink-2);
+}
+
+.wb-parts .wb-parts-words {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-grip {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  height: auto;
+}
+
+/* A finger scrolls: there a part is moved by the buttons under its fields. */
+@media (pointer: coarse) {
+  .wb-grip {
+    display: none;
+  }
+}
+
+.wb-parts li[data-in-hand] {
+  opacity: 0.5;
+}
+
+.wb-add > summary,
+.wb-rows a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  list-style: none;
+}
+
+.wb-add > summary::-webkit-details-marker {
+  display: none;
+}
+
+.wb-add ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
+.wb-add li button {
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .wb-add li button {
+    min-height: var(--mp-target);
+  }
+}
+
+.wb-rows {
+  display: flex;
+  flex-direction: column;
+  padding-block-start: 0.5rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.wb-rows svg,
+.wb-add svg {
+  color: var(--ink-2);
+}
+
+/* ---- The versions, and the states a season opens the page in --------------------------------------------- */
+
+:is(.wb-pages, .wb-versions, .wb-states) a[aria-current] {
+  background: var(--mp-press);
+}
+
+.wb-versions li[data-chosen] form {
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.wb-states > p {
+  padding-block-end: 0.25rem;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.wb-states a {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  min-height: var(--mp-target);
+}
+
+.wb-states strong {
+  font-weight: 560;
+}
+
+.wb-states a[aria-current] strong {
+  font-weight: 650;
+}
+
+@media (hover: hover) {
+  :is(.wb-pages, .wb-parts, .wb-versions, .wb-states) a:not([aria-current]):hover,
+  .wb-close:hover {
+    background: var(--mp-press);
+  }
+
+  :is(.wb-add > summary, .wb-rows a):hover {
+    text-decoration: underline;
+  }
+}
+
+.wb-edit :is(a, summary, button):focus-visible,
+.wb-pages a:focus-visible {
+  outline: 0.125rem solid var(--ink);
+  outline-offset: 0.125rem;
+}
+
+/* A picture that was sent for a season visitors see already: it stands here until it is used. */
+.wb-stored {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--mp-well);
+  font-size: 0.875rem;
+}
+
+.wb-stored p {
+  flex: 1 1 8rem;
+}
+
+/* ---- Two people in one part, and a page that waits ------------------------------------------------------- */
+
+.wb-clash {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 1.25rem;
+  background: var(--mp-warn-soft);
+}
+
+.wb-clash h3 {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.wb-clash-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--mp-sheet);
+  font-size: 0.9375rem;
+}
+
+.wb-clash-side h4 {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.wb-clash-side p {
+  max-width: 100%;
+  white-space: pre-line;
+}
+
+.wb-clash-field {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.wb-waits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--mp-warn-soft);
+  font-size: 0.875rem;
+}
+
+.wb-waits .pk-button {
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+}
+
+/* ---- The sheet before a page is published ---------------------------------------------------------------- */
+
+.wb-when {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.wb-when input[type='datetime-local'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.5rem 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 0.875rem;
+  background: var(--mp-sheet);
+  color: var(--ink);
+  font: inherit;
+}
+
+.wb-when input[aria-invalid='true'] {
+  border-color: var(--rw-danger);
+}
+
+@supports selector(:has(*)) {
+  .wb-when:not(:has(input[value='day']:checked)) .wb-later {
+    display: none;
+  }
+}
+
+/* ---- Text at twice its size beside the side bar: the three stand under one another ------------------------- */
+
+@media (min-width: 64rem) {
+  @container website (max-width: 40rem) {
+    .wb[data-shows] {
+      flex: none;
+      grid-template: none / minmax(0, 1fr);
+    }
+
+    .wb .wb-real {
+      height: 30rem;
+    }
+
+    .wb > :is(.wb-pages, .wb-edit) {
+      overflow: visible;
+    }
+  }
+}
+
+/* ---- The foot, on a phone --------------------------------------------------------------------------------- */
+
+.wb-foot .pk-strip-answers > * {
+  display: flex;
+  flex: 1 1 8rem;
+}
+
+.wb-foot .pk-strip-answers > [hidden] {
+  display: none;
+}
+
+.wb-foot .pk-button {
+  width: 100%;
+}

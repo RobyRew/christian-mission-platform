@@ -1,0 +1,380 @@
+---
+/**
+ * The opening of the home page (docs/slices/P1-22.md, 3.8, "Home's opening", and section 7, question 3): the season in
+ * hand with its words in each of its states, and its one picture, which stands in all of them; between two seasons the
+ * page's own opening, a part of the page like the others. It is written here and nowhere else.
+ *
+ * The words of a season are no draft: visitors read those of the state it is in as soon as they are saved, which the
+ * button says, so nothing here is saved by a pause in typing. What may be saved is asked by ./opening.ts.
+ */
+import { LOCALES, type Locale, translator } from '@platform/i18n';
+import { ALT_MAX } from '@platform/content/limits';
+import { SEASON_STATES } from '@platform/core/season/states';
+import type { HomeState } from '@platform/home/compose';
+import type { Season } from '@platform/season/store';
+import { HEADLINE_MAX, SENTENCE_MAX } from '@platform/season/input';
+import type { MediaAsset } from '@platform/media/assets';
+import { acceptAttribute } from '@platform/media/kinds';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+import SeasonRefusal from '../season-editor/RefusalLine.astro';
+import { altValues, wordsValues } from '../season-editor/values.ts';
+import { dayText, fieldName } from '../season-editor/words.ts';
+import { faultText, textIn } from '../staff/words.ts';
+
+import type { Card } from './canvas-cards.ts';
+import { OPENING, OPENING_STATES } from './canvas-cards.ts';
+import Clash from './Clash.astro';
+import type { Differing } from './clash.ts';
+import DropWords from './DropWords.astro';
+import type { Values } from './form.ts';
+import Languages from './Languages.astro';
+import type { EditorPage } from './load.ts';
+import { type Opening, type OpeningAnswer, stateNow, wordsMark } from './opening.ts';
+import PartPanel from './PartPanel.astro';
+import { OPENING_PATH, pageFilePath, pagePath } from './paths.ts';
+import type { Answer } from './post.ts';
+import { editorHref, postHref, type View } from './view.ts';
+import { typeName } from './words.ts';
+import Words from './Words.astro';
+
+interface Props {
+  page: EditorPage;
+  opening: Opening;
+  cards: readonly Card[];
+  answer: Answer;
+  /** What a refused post of the season's words or picture left. */
+  refused: OpeningAnswer;
+  /** The state that is written. */
+  state: HomeState;
+  view: View;
+  locale: Locale;
+}
+
+const { page, opening, cards, answer, refused, state, view, locale } = Astro.props;
+const t = translator(locale);
+const { season } = opening;
+const now = stateNow(season);
+const at = { text: view.text, season: view.season };
+const back = editorHref(page.key, Astro.url, at);
+const here = { ...at, part: OPENING, state };
+const self = postHref(OPENING_PATH, Astro.url, { ...here, season: season?.id });
+const hero = page.blocks.find((block) => block.type === 'hero');
+
+/** The day a state begins, for one that is still to come and that the dates of the season bring by themselves. */
+function begins(of: Season, each: HomeState): string | undefined {
+  if (!of.autoAdvance || each === 'none' || each === 'announced') return undefined;
+  if (SEASON_STATES.indexOf(each) <= SEASON_STATES.indexOf(of.state)) return undefined;
+  const after = (day: string | null): string | undefined => {
+    if (day === null) return undefined;
+    const next = new Date(`${day}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    return next.toISOString().slice(0, 10);
+  };
+  switch (each) {
+    case 'registration_open':
+      return of.registrationOpensOn ?? undefined;
+    case 'preparation':
+      return after(of.registrationClosesOn);
+    case 'in_mission':
+      return of.startsOn ?? undefined;
+    case 'thanks':
+      return after(of.endsOn);
+    default:
+      return undefined;
+  }
+}
+const noted = (each: HomeState): string | undefined => {
+  if (each === now) return t('website.opening.now');
+  const day = season === undefined ? undefined : begins(season, each);
+  return day === undefined ? undefined : t('website.opening.from', { date: dayText(locale, day) });
+};
+
+const stored = opening.words.find((words) => words.state === state);
+const { posted, refusal } = refused;
+const faults = refusal?.kind === 'invalid' ? refusal.faults : new Map<string, string>();
+const typed = (action: string): Values | undefined =>
+  posted?.action === action ? posted.values : undefined;
+const words = typed('words.set') ?? wordsValues(stored);
+const alt = typed('hero.alt') ?? altValues(season?.hero?.alt ?? null);
+const others = LOCALES.filter((language) => language !== view.text);
+const clash = posted?.theirs !== undefined;
+
+/** The words that differ, for the choice between what was typed and what somebody else saved. */
+const differing: Differing[] = clash
+  ? LOCALES.flatMap((language) =>
+      (['headline', 'sentence'] as const).flatMap((name) => {
+        const mine = (words[`${name}.${language}`] ?? '').trim();
+        const theirs = wordsValues(posted.theirs ?? undefined)[`${name}.${language}`] ?? '';
+        const label = `${fieldName(t, name)} (${t(`content.language.${language}`)})`;
+        return mine === theirs ? [] : [{ label, yours: mine, theirs }];
+      }),
+    )
+  : [];
+
+/** The smallest WebP of a picture that is sharp at the size of its row. */
+function small(
+  asset: MediaAsset | null,
+): { src: string; width: number; height: number } | undefined {
+  if (asset?.state !== 'ready') return undefined;
+  const webp = asset.variants
+    .filter((variant) => variant.format === 'webp')
+    .sort((a, b) => a.width - b.width);
+  const chosen = webp.find((variant) => variant.width >= 160) ?? webp.at(-1);
+  return chosen === undefined
+    ? undefined
+    : {
+        src: pageFilePath(asset.id, chosen.width, 'webp'),
+        width: chosen.width,
+        height: chosen.height,
+      };
+}
+const picture = small(opening.hero);
+const waiting = small(opening.stored);
+const expected = season === undefined ? '' : String(season.version);
+const fieldId = (name: string): string | undefined => {
+  if (name === 'decorative') return 'opening-decorative';
+  const field = name.includes('.') ? name : `${name}.${view.text}`;
+  return `opening-${field.replace('.', '-')}`;
+};
+const altFault = faults.get('decorative');
+---
+
+<div class="wb-head">
+  <h2 id="panel-title" tabindex="-1">
+    {typeName(t, 'hero')}
+  </h2>
+  <a class="wb-close" href={back} aria-label={t('website.allParts')} title={t('website.allParts')}>
+    <Icon name="x" size={20} />
+  </a>
+</div>
+{season !== undefined && (
+  <nav class="wb-states" aria-label={textIn(season.name, locale)}>
+    <p>{textIn(season.name, locale)}</p>
+    <ul>
+      {OPENING_STATES.map((each) => (
+        <li>
+          <a
+            href={editorHref(page.key, Astro.url, { ...here, state: each })}
+            aria-current={each === state ? 'true' : undefined}
+          >
+            <strong>{t(`website.state.${each}`)}</strong>
+            {noted(each) !== undefined && <span>{noted(each)}</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}
+<Languages page={page.key} blocks={page.blocks} view={{ ...view, state }} locale={locale} />
+<SeasonRefusal refusal={refusal} locale={locale} fieldId={fieldId} />
+{state === 'none' || season === undefined ? (
+  hero === undefined ? (
+    <form
+      method="post"
+      action={postHref(pagePath(page.key), Astro.url, { ...at, state: 'none' })}
+      class="wb-fields"
+    >
+      <input type="hidden" name="action" value="add" />
+      <input type="hidden" name="type" value="hero" />
+      <input
+        type="hidden"
+        name="expected"
+        value={page.draft === null ? '' : String(page.draft.version)}
+      />
+      <input type="hidden" name="after" value="" />
+      <p class="se-hint">{t('website.empty')}</p>
+      <Action icon="pencil">{t('website.opening.write')}</Action>
+    </form>
+  ) : (
+    <PartPanel
+      page={page}
+      block={hero}
+      cards={cards}
+      answer={answer}
+      view={{ ...view, part: OPENING, state: 'none' }}
+      locale={locale}
+      within
+    />
+  )
+) : clash ? (
+  <Clash
+    differing={differing}
+    action={self}
+    fields={[
+      ['action', 'words.set'],
+      ['expected', expected],
+      ['base', wordsMark(posted?.theirs ?? undefined)],
+      ['state', state],
+      ...Object.entries(words).filter(([name]) => /^(?:headline|sentence)\./.test(name)),
+    ]}
+    theirs={editorHref(page.key, Astro.url, here)}
+    locale={locale}
+  />
+) : (
+  <>
+    <form
+      method="post"
+      action={self}
+      class="wb-fields"
+      id="fields"
+      aria-labelledby="panel-title"
+      data-typing=""
+      data-unsaved={typed('words.set') === undefined ? undefined : ''}
+    >
+      <input type="hidden" name="action" value="words.set" />
+      <input type="hidden" name="expected" value={expected} />
+      <input type="hidden" name="base" value={wordsMark(stored)} />
+      <input type="hidden" name="state" value={state} />
+      <Words
+        id="opening-headline"
+        name="headline"
+        label={t('content.field.headline')}
+        values={words}
+        faults={faults}
+        locale={locale}
+        text={view.text}
+        max={HEADLINE_MAX}
+      />
+      <Words
+        id="opening-sentence"
+        name="sentence"
+        label={t('website.optional', { field: t('content.field.sentence') })}
+        values={words}
+        faults={faults}
+        locale={locale}
+        text={view.text}
+        max={SENTENCE_MAX}
+        rows={3}
+      />
+      {others.flatMap((language) =>
+        ['headline', 'sentence'].map((name) => (
+          <input
+            type="hidden"
+            name={`${name}.${language}`}
+            value={words[`${name}.${language}`] ?? ''}
+          />
+        )),
+      )}
+      <div class="wb-save wb-save--own">
+        <p class="wb-told" data-told />
+        <Action>{t(state === now ? 'website.opening.save' : 'content.button.save')}</Action>
+      </div>
+    </form>
+    {view.text === 'en' && (
+      <form method="post" action={self} enctype="multipart/form-data" class="wb-fields" data-sends>
+        <input type="hidden" name="expected" value={expected} />
+        <label class="pe-drop" for="opening-file" data-drop-file>
+          {picture === undefined ? (
+            <span class="pe-drop-none">
+              <Icon name="image" size={20} />
+            </span>
+          ) : (
+            <img src={picture.src} alt="" width={picture.width} height={picture.height} />
+          )}
+          <span class="pe-drop-words">
+            <strong>{t('website.opening.picture')}</strong>
+            <DropWords held={season.hero !== null} locale={locale} />
+          </span>
+          <input
+            id="opening-file"
+            type="file"
+            name="file"
+            accept={acceptAttribute(['image'])}
+            required
+          />
+        </label>
+        <button type="submit" class="se-button pk-button pk-button--secondary pe-send">
+          {t('content.button.upload')}
+        </button>
+      </form>
+    )}
+    {view.text === 'en' && opening.stored !== null && (
+      <form method="post" action={self} class="wb-stored" aria-labelledby="opening-stored">
+        <input type="hidden" name="action" value="use" />
+        <input type="hidden" name="asset" value={opening.stored.id} />
+        <input type="hidden" name="expected" value={expected} />
+        {waiting !== undefined && (
+          <img src={waiting.src} alt="" width={waiting.width} height={waiting.height} />
+        )}
+        <p id="opening-stored" data-pending={opening.stored.state === 'pending' ? '' : undefined}>
+          {t(
+            opening.stored.state === 'ready'
+              ? 'website.opening.stored'
+              : `website.picture.${opening.stored.state}`,
+          )}
+        </p>
+        {opening.stored.state === 'ready' && (
+          <Action>{t(now === 'none' ? 'website.opening.use' : 'website.opening.useNow')}</Action>
+        )}
+      </form>
+    )}
+    {season.hero !== null && (
+      <form method="post" action={self} class="wb-fields">
+        <input type="hidden" name="action" value="hero.alt" />
+        <input type="hidden" name="expected" value={expected} />
+        <Words
+          id="opening-hero_alt"
+          name="hero_alt"
+          label={t('content.field.alt')}
+          values={alt}
+          faults={faults}
+          locale={locale}
+          text={view.text}
+          max={ALT_MAX}
+          rows={2}
+        />
+        {others.map((language) => (
+          <input
+            type="hidden"
+            name={`hero_alt.${language}`}
+            value={alt[`hero_alt.${language}`] ?? ''}
+          />
+        ))}
+        {view.text === 'en' ? (
+          <label class="se-check">
+            <input
+              id="opening-decorative"
+              type="checkbox"
+              name="decorative"
+              value="yes"
+              checked={alt['decorative'] === 'yes'}
+              aria-describedby={altFault === undefined ? undefined : 'opening-decorative-fault'}
+              aria-invalid={altFault === undefined ? undefined : 'true'}
+            />
+            <span>{t('content.picture.decorative')}</span>
+          </label>
+        ) : (
+          alt['decorative'] === 'yes' && <input type="hidden" name="decorative" value="yes" />
+        )}
+        {altFault !== undefined && (
+          <p id="opening-decorative-fault" class="se-fault">
+            {faultText(t, 'content', altFault)}
+          </p>
+        )}
+        <div class="wb-save wb-save--own">
+          <Action>{t('content.button.save')}</Action>
+        </div>
+      </form>
+    )}
+    {season.hero !== null && view.text === 'en' && (
+      <div class="wb-part-tools">
+        <QuestionFold
+          id="opening-remove"
+          opens={t('website.opening.remove')}
+          title={t('website.opening.removeAsk')}
+          does={t('content.button.remove')}
+          kind="danger"
+          action={self}
+          fields={[
+            ['action', 'hero.remove'],
+            ['expected', expected],
+          ]}
+          locale={locale}
+        />
+      </div>
+    )}
+  </>
+)}

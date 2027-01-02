@@ -141,7 +141,7 @@ describe('the pages by their names', () => {
           expect(pattern, line.href).toBeDefined();
           const params = {
             season: PLACES.seasonA,
-            ...(pattern === '/admin/pages/[key]' ? { key: path.split('/').at(-1) ?? '' } : {}),
+            ...(pattern === '/website/[key]' ? { key: path.split('/').at(-1) ?? '' } : {}),
           };
           expect(sees(actor, pattern ?? '', params), `${who.name}: ${line.href}`).toBe(true);
         }

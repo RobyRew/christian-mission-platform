@@ -230,6 +230,8 @@ describe('the number beside Today', () => {
     expect(waits?.seasons.get(SEASON)).toBe(3 * 4 + 5);
     // Three each of requests, messages, testimonials, pages and materials; the failed work of the server.
     expect(waits?.organisation).toBe(3 * 5 + 1);
+    // The testimonials among them, which the frame says beside their view of Website.
+    expect(waits?.testimonials).toBe(3);
     expect(waitsToday(waits, SEASON)).toBe(33);
     expect(waitsToday(waits, undefined)).toBe(16);
     expect(waitsToday(undefined, SEASON)).toBe(0);

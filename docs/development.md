@@ -303,11 +303,18 @@ import Site from '../layouts/Site.astro';
   own. A click on a later page of the visit counts without one. One address counts at most 20
   clicks at once and 20 more over an hour, held in memory; past it the visitor is passed on and not counted.
 
+- **The visits of a page** (`apps/web/src/page-visits.ts`, migration 0107) are counted by the server once it has answered
+  one of its own pages to a browser: one more in `page_visit` for the day in UTC and the page, through the function
+  `count_page_visit`, and nothing of the visitor. A page that was fetched ahead, a program that names itself, a test address
+  and everything but a 200 are left out; one address counts at most 30 at once and one more every ten seconds, held in
+  memory. `page_visit_figures` answers them to `app` for whoever holds `statistics.visits`.
+
 - **A page's own address.** `Astro.locals.path` is the path of the route that answers, `/about` also when
   the request was for `/about/`. The head builds the canonical address and the alternates on it, and the
   navigation marks the current page by it; `Astro.url.pathname` is the request's and is not used for either.
 - **The pill of the bar.** A page that shows the season's action itself, whichever it is, marks that element with
-  `data-apply-anchor`; the bar hides its pill while the element is on screen. The `pill-hidden:` variant in
+  `data-apply-anchor` in its first screen and with `data-apply-end` further down; the bar hides its pill while one of
+  them is on screen, and with the first also before its script has run. The `pill-hidden:` variant in
   `apps/web/src/styles/site.css` styles the bar in that state.
 - **Methods.** The site answers `GET` and `HEAD`, and `POST` on the two addresses of the forms, `/contact` and
   `/contact/location` (see [Contact and the inbox](#contact-and-the-inbox)), and on `/donate`. The
@@ -687,12 +694,12 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
 - **The packing list** is the cards of tone `bring` of the page `rules`, with the notes that follow them, and stands
   on Get ready alone, as does the support letter of the featured season (see [Resources](#resources)), to which
   Donate leads.
-- **Donate** (`pages/get-involved.astro`, `apps/web/src/giving.ts`; [slices/P1-22.md](slices/P1-22.md), 3.14) keeps
+- **Donate** (`pages/get-involved.astro`, `packages/home/src/pages/giving.ts`; [slices/P1-22.md](slices/P1-22.md), 3.14) keeps
   the address and the page key it had as Get involved. Its head holds the title, one sentence and the button; under
   it, each part with a link of its own at the top: the texts an editor wrote about what a gift does, the other ways
   to give, and the ways to help without money (`WaysIn.astro`). A part whose text is not written is not drawn.
   Without a payment address the other ways come first. Headings inside a part are drawn a level below its name
-  (`headingsBelow` of `apps/web/src/page-parts.ts`).
+  (`headingsBelow` of `packages/home/src/pages/parts.ts`).
 - **Privacy and Terms** are drawn by `TextPage.astro` and the newsletter by the same `SplitPage.astro`: the title at
   the left, the words beside it. The links to the parts stand under the title; from seven parts on they fold on a
   phone (`FOLDED_FROM` of `PageParts.astro`).
@@ -734,19 +741,20 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   is pasted as one block, and what only the organisation can say left as a hole in square brackets. The
   published text is the page's revision, not the file; the seed holds invented legal pages, never the
   drafts. `apps/web/test/legal-drafts.test.ts` reads the drafts for `{`.
-- **The page editor** (`apps/app`, docs/slices/P1-04.md part 2, rulings 28 to 53) is reached by its
-  address, behind `content.manage` for the organisation. `/admin/pages` lists every page key in the order
-  of `PAGE_KEYS` with its current revision, its draft and the Romanian and Spanish texts missing from the
-  draft (from the current revision without one), times in UTC with the zone named.
-  `/admin/pages/<key>` (`pages/admin/pages/[key]/index.astro`) offers "Edit this page" without a draft and
-  draws each block of a draft as a card (`src/components/page-editor/`). Every action is a form of its own
-  that posts `action` there, and the draft's version as `expected` for all but `open`: `open`, `save` (the
-  fields of one block), `add` (a type after a block, or first), `move`, `remove`, `discard`, `restore`
-  (posted from the history) and `publish`. `discard`, and `restore` over a draft, draw a question first and
-  act on `confirm=yes`. A success answers 303 back with `?done=<action>`; `open` and `restore` add
-  `?left=` with the blocks the draft did not carry. A refusal draws the page again: 422 with each fault
-  beside its field, 409 for `stale`, `no_draft`, `not_a_draft` and `not_ready`, 404, 403, and 500 logged by
-  name and code. A version (`expected`) that is no whole number is `stale` (409), as in the season editor.
+- **The page editor** (`apps/app`, docs/slices/P1-04.md part 2, rulings 28 to 53; docs/slices/P1-23.md, section 4) is the
+  place Website, behind `content.manage` for the organisation; [panel.md](panel.md), "The pages of the site", says what
+  it offers. `/website` lists every page key in the order of the site, with whether a draft waits and how many Romanian
+  and Spanish texts are missing from it (from the current revision without one). `/website/<key>` is the page that is
+  open. Every action is a form of its own that posts `action` to `/admin/pages/<key>`, and the draft's version as
+  `expected`: `save` (the fields of one part, with the mark of that part as `base`), `add` (a type after a part, or
+  first), `place` (a part where another stands), `remove`, `discard`, `restore`, `publish` (now, or on a day) and
+  `unschedule`. `remove`, `discard`, `publish`, and `restore` over a draft, draw a question first and act on
+  `confirm=yes`. The first of them on a page without a draft opens one. A success answers 303 back to Website with
+  `?done=<action>`, and with `?left=` for the parts a draft did not carry over. A refusal draws the editor again where it
+  was posted: 422 with each fault beside its field, 409 for `stale`, `no_draft`, `not_a_draft`, `not_ready` and for a part
+  that somebody else changed meanwhile, 404, 403, and 500 logged by name and code. A version (`expected`) that is no whole
+  number is `stale` (409), as in the season editor. `/admin/pages/<key>/save` answers a part that is saved as it is typed
+  in JSON, and `/admin/pages/<key>/opening` the words and the picture of a season's opening.
   The editor reads a post within three times `BLOCKS_MAX_BYTES` and 64 KiB more (`PAGE_FORM_MAX_BYTES`),
   not the staff pages' 64 KiB, so that a rich text at its limit in the three languages reaches the store.
   A field is named in the form by its dotted path in the block (`items.2.label.ro`), as `BlockError` names
@@ -755,26 +763,27 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   that removes it; a picture's asset and an item's key come from the draft as read, never from the post.
   A picture field shows "Being prepared", "failed" or a small preview through the private file route, and
   its file input belongs to an upload form of its own (`form=`), posted to `/admin/pages/<key>/upload`.
-  The preview's links back to the editor and the history carry the language the editor was drawn in
-  (`?editor=`), not the preview's. Publishing runs `publishPage` on a connection outside a transaction
-  and writes `page.publish` through `recordChange`; pictures it could not withdraw are logged by their
-  ids. The editor of a draft has one script of its own (`leaving.ts`, docs/slices/P1-22.md, repair 8), and
-  every form of it posts without that script; the history and the previews have none. What the page editor
-  and the season editor draw or read alike (a field, a text in three languages with its markers, the status
-  line, the 500 sentence, `withQuery`, the status of a refusal, `versionOf`, `postedValues`, the shared style sheet) lives in
-  `src/components/staff/`, the message prefix (`season` or `content`) a parameter of each. The files of
-  `src/components/page-editor/`:
-  - `fields.ts` describes each block type's fields with their limits, and names a field at fault in
-    words (`locate`); `Fields.astro` draws them, `PictureField.astro` a picture's state, description and
-    file input, `BlockCard.astro` a block's card with its forms, and `RefusalLine.astro` the line of a
-    refusal with its faults, each leading to its control;
-  - `form.ts` reads a post of a block's form back into a block (`BlockReader`) and gives a stored block's
+  Publishing runs `publishPage` on a connection outside a transaction and writes `page.publish` through `recordChange`;
+  pictures it could not withdraw are logged by their ids. The editor has one script of its own (`typing.ts`), and every
+  form of it posts without that script. What the page editor and the season editor draw or read alike (a field, a text in
+  three languages with its markers, the status line, the 500 sentence, `withQuery`, the status of a refusal, `versionOf`,
+  `postedValues`, the shared style sheet) lives in `src/components/staff/`, the message prefix (`season` or `content`) a
+  parameter of each. The files of `src/components/page-editor/`:
+  - `EditorScreen.astro` draws the editor: `PageList.astro` the list, `PageFrame.astro` the page in its frame,
+    `PartPanel.astro` the fields of a part, `PartsPanel.astro` the parts in their order, `OpeningPanel.astro` the opening
+    of a season, `VersionsPanel.astro` the versions, `Ask.astro` the questions, `Clash.astro` the choice between two texts
+    and `RefusalLine.astro` the line of a refusal with its faults, each leading to its control;
+  - `fields.ts` describes each block type's fields with their limits, and names a field at fault in words (`locate`);
+    `Fields.astro` draws them, `PictureField.astro` a picture's state, description and file input;
+  - `form.ts` reads a post of a part's form back into a block (`BlockReader`) and gives a stored block's
     values to draw; `actions.ts` reads the post of each action (`parseAction`) and acts on the draft
-    (`performAction`); `refusal.ts` turns what an action threw into a status and its faults;
-  - `load.ts` reads the list and the editor, `preview-read.ts` the preview, `publish.ts` publishes,
-    `upload-picture.ts` writes an uploaded picture into its field of the draft, `paths.ts` holds the
-    addresses, `words.ts` the words drawn for what the content package names by code;
-  - `editor.css` and `preview-page.css` hold what only the editor and the preview draw.
+    (`performAction`); `post.ts` answers it; `refusal.ts` turns what an action threw into a status and its faults;
+  - `load.ts` and `read.ts` read the list and the editor, `canvas-read.ts` and `canvas-cards.ts` the page in the frame,
+    `publish.ts` publishes, `schedule.ts` gives it an hour, `upload-picture.ts` writes an uploaded picture into its field
+    of the draft, `paths.ts` and `view.ts` hold the addresses, `words.ts` the words drawn for what the content package
+    names by code;
+  - `editor.css` and `website.css` hold what only the editor draws, and `canvas.css` what stands round the parts in the
+    frame, over the site's own style sheet.
 - **The tests of this package run as the project `content`**: `npx vitest run --project content`, with
   settings built by Astro's `getViteConfig` as the forms' are. The tests of the store, the publication,
   the tables and the public read are `*.integration.test.ts`.
@@ -1126,7 +1135,7 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   provider returns the browser to `/` after a sign-out, which ends an applicant's pass the browser holds as well
   (`endPass` of `src/pass.ts`), so that the card stands there and not the application of the pass.
 - **The word for the site** (`src/site-word.ts`, the same section): with `SITE_COOKIE_DOMAIN` set, the first page a
-  session opens sets the cookie `signed-in` for that domain, `edit` for whoever passes the guard of `/admin/pages`
+  session opens sets the cookie `signed-in` for that domain, `edit` for whoever passes the guard of `/website`
   and `yes` for the others, until the session itself ends. `/` asks again. A page that finds no session, the
   sign-out and the callback of a new sign-in take it away.
 - **The other routes of the session.**

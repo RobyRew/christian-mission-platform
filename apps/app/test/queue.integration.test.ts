@@ -148,7 +148,7 @@ describe('each number is the number of rows of the list its row opens', () => {
       const requests = await asStaff(app, actor, 'exports.people', listRequests);
       expected.requests = requests.filter((each) => each.state === 'open').length;
     }
-    if (sees(actor, '/admin/testimonials', {})) {
+    if (sees(actor, '/website/testimonials', {})) {
       const waiting = await asStaff(app, actor, 'testimonials.moderate', (client) =>
         listTestimonials(client, 'pending'),
       );

@@ -878,14 +878,14 @@ describe('test 36: the recent-sign-in guard', () => {
     provider.endSession('user-ivo');
     const recent = await sessionMadeAgo('user-ivo', 14 * MINUTE, 'step-up');
     const before = asked();
-    const opened = await browse(recent, '/admin/pages');
+    const opened = await browse(recent, '/website');
     expect(refusalOf(opened), 'a step-up of 14 minutes ago').toBeUndefined();
     expect(opened.status).toBe(200);
     expect(asked(), 'the factor list is not asked while the step-up is recent').toBe(before);
 
     provider.endSession('user-ivo');
     const old = await sessionMadeAgo('user-ivo', 16 * MINUTE, 'step-up');
-    const refused = await browse(old, '/admin/pages');
+    const refused = await browse(old, '/website');
     expect(refused.status, 'a step-up of 16 minutes ago').toBe(403);
     expect(refusalOf(refused)).toBe('second-factor');
     expect(asked()).toBe(before + 1);

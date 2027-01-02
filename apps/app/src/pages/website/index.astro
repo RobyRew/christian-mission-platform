@@ -1,0 +1,21 @@
+---
+/**
+ * Website (docs/slices/P1-23.md, section 4 and picture 35): the pages of the site, with Home open beside them, behind
+ * `content.manage` for the organisation. On a phone the list stands alone. Nothing is posted here.
+ */
+import EditorScreen from '../../components/page-editor/EditorScreen.astro';
+import NoPage from '../../components/page-editor/NoPage.astro';
+import { readWebsite } from '../../components/page-editor/read.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { locale } = staffRequest(Astro);
+const read = await readWebsite(Astro, 'home', { list: true });
+---
+
+{read.site === undefined ? (
+  <NoPage refusal={read.refusal} locale={locale} />
+) : (
+  <EditorScreen site={read.site} locale={locale} list />
+)}

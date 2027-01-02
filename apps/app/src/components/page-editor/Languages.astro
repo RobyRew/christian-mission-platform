@@ -1,0 +1,76 @@
+---
+/**
+ * The language that is written, with how many texts of the page each of the other two still lacks, and the way to the next
+ * of them (docs/slices/P1-22.md, 3.8, "Editor"). Each language is called by its own name.
+ */
+import { type Block, missingTranslations, type PageKey } from '@platform/content/blocks';
+import { type Locale, LOCALE_NAMES, LOCALES, plural, translator } from '@platform/i18n';
+
+import { countText } from '../applications/words.ts';
+
+import { OPENING } from './canvas-cards.ts';
+import { editorHref, type View } from './view.ts';
+import { missingCounts } from './words.ts';
+
+interface Props {
+  page: PageKey;
+  blocks: readonly Block[];
+  view: View;
+  locale: Locale;
+}
+
+const { page, blocks, view, locale } = Astro.props;
+const t = translator(locale);
+const untranslated = missingTranslations(blocks);
+const missing = { en: 0, ...missingCounts(untranslated) };
+const here = {
+  part: view.part,
+  season: view.season,
+  state: view.state,
+  shows: view.shows === 'page' ? view.shows : undefined,
+};
+/** The parts that lack a text in this language, in the order of the page: the next one after the part that is open. */
+const lacking = blocks.flatMap((block) =>
+  untranslated.some((each) => each.block === block.key && each.locale === view.text)
+    ? [block.type === 'hero' && page === 'home' ? OPENING : block.key]
+    : [],
+);
+const next = lacking[(lacking.indexOf(view.part ?? '') + 1) % Math.max(lacking.length, 1)];
+---
+
+<div class="wb-languages">
+  <nav class="wb-seg" aria-label={t('website.language')}>
+    {LOCALES.map((language) => (
+      <a
+        href={editorHref(page, Astro.url, { ...here, text: language })}
+        lang={language}
+        aria-current={language === view.text ? 'true' : undefined}
+      >
+        {LOCALE_NAMES[language]}
+        {language !== 'en' && (
+          <b data-missing={language} hidden={missing[language] === 0}>
+            <span aria-hidden="true">{countText(locale, missing[language])}</span>
+            <span class="pn-hidden" lang={locale}>
+              {t(plural(locale, 'website.texts', missing[language]), {
+                count: countText(locale, missing[language]),
+              })}
+            </span>
+          </b>
+        )}
+      </a>
+    ))}
+  </nav>
+  {view.text !== 'en' && next !== undefined && (
+    <a
+      class="se-link wb-next"
+      href={`${editorHref(page, Astro.url, {
+        part: next,
+        text: view.text,
+        season: view.season,
+        state: next === OPENING ? 'none' : undefined,
+      })}#missing`}
+    >
+      {t('website.nextMissing')}
+    </a>
+  )}
+</div>

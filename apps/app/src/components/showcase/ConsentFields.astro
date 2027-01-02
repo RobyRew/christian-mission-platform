@@ -1,59 +1,80 @@
 ---
 /**
- * The consent staff record (docs/slices/P2-09.md, choice 2; 04 §4.2): who gave it and how. A guardian's
- * consent is offered only to whoever may record one (`applications.record_consent`); the database refuses it
- * to anyone else all the same. With `optional`, the first choice is "not yet".
+ * The consent staff record (docs/slices/P2-09.md, choice 2; 04 §4.2; repair 15 of docs/slices/P1-22.md): who gave it
+ * and how, each chosen by hand and neither chosen beforehand. A parent's consent is offered only to whoever may record
+ * one (`applications.record_consent`), and a line says so to the others; the database refuses it to them all the same.
  */
 import { STAFF_MEANS } from '@platform/showcase/input';
 import { type Locale, translator } from '@platform/i18n';
-
-import FormRow from '../panel/FormRow.astro';
-
-import { GIVER_WORDS, MEANS_WORDS } from './words.ts';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 interface Props {
+  /** Unique on the page, the start of each id. */
   id: string;
   locale: Locale;
   guardian: boolean;
-  optional?: boolean;
+  /** Both have to be chosen: not where a new testimonial may come before its consent. */
+  required?: boolean;
   faults: readonly string[];
+  /** What was chosen in a refused post. */
+  values?: Readonly<Record<string, string>> | undefined;
 }
 
-const { id, locale, guardian, optional = false, faults } = Astro.props;
+const { id, locale, guardian, required = false, faults, values = {} } = Astro.props;
 const t = translator(locale);
 const givers = guardian ? (['self', 'guardian'] as const) : (['self'] as const);
-const fault = (field: string): string | undefined =>
-  faults.includes(field) ? t('showcase.fault.field') : undefined;
+const wrong = (field: string): boolean => faults.includes(field);
+/** Nothing was chosen, or what was chosen was refused: who gave it is refused by the database for some (0070). */
+const fault = (field: string): string =>
+  t((values[field] ?? '') === '' ? 'showcase.fault.choose' : 'showcase.fault.field');
 ---
 
-<FormRow
-  label={t('showcase.field.givenBy')}
-  for={`${id}-given`}
-  note={guardian ? t('showcase.hint.guardian') : t('showcase.hint.noGuardian')}
-  noteId={`${id}-given-hint`}
-  fault={fault('givenBy')}
-  faultId={`${id}-given-fault`}
->
-  <select
-    id={`${id}-given`}
-    name="givenBy"
-    aria-describedby={`${id}-given-hint${fault('givenBy') === undefined ? '' : ` ${id}-given-fault`}`}
-  >
-    {optional && <option value="">{t('showcase.consent.notYet')}</option>}
-    {givers.map((giver) => (
-      <option value={giver}>{t(GIVER_WORDS[giver])}</option>
-    ))}
-  </select>
-</FormRow>
-<FormRow
-  label={t('showcase.field.means')}
-  for={`${id}-means`}
-  fault={fault('means')}
-  faultId={`${id}-means-fault`}
->
-  <select id={`${id}-means`} name="means">
-    {STAFF_MEANS.map((means) => (
-      <option value={means}>{t(MEANS_WORDS[means])}</option>
-    ))}
-  </select>
-</FormRow>
+<div class="sc-asks">
+  <div>
+    <ChoiceChips
+      type="radio"
+      name="givenBy"
+      legend={t('showcase.field.givenBy')}
+      required={required}
+      invalid={wrong('givenBy')}
+      describedby={
+        wrong('givenBy') ? `${id}-given-fault` : guardian ? undefined : `${id}-given-note`
+      }
+      options={givers.map((giver) => ({
+        value: giver,
+        label: t(`showcase.giver.${giver}`),
+        checked: values['givenBy'] === giver,
+      }))}
+    />
+    {wrong('givenBy') && (
+      <p class="sc-fault" id={`${id}-given-fault`}>
+        {fault('givenBy')}
+      </p>
+    )}
+    {!guardian && (
+      <p class="sc-note" id={`${id}-given-note`}>
+        {t('showcase.hint.noGuardian')}
+      </p>
+    )}
+  </div>
+  <div>
+    <ChoiceChips
+      type="radio"
+      name="means"
+      legend={t('showcase.field.means')}
+      required={required}
+      invalid={wrong('means')}
+      describedby={wrong('means') ? `${id}-means-fault` : undefined}
+      options={STAFF_MEANS.map((means) => ({
+        value: means,
+        label: t(`showcase.means.${means}`),
+        checked: values['means'] === means,
+      }))}
+    />
+    {wrong('means') && (
+      <p class="sc-fault" id={`${id}-means-fault`}>
+        {fault('means')}
+      </p>
+    )}
+  </div>
+</div>

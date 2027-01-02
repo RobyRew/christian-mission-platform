@@ -16,6 +16,7 @@ import { NAME_MOST, wordsIn } from '@platform/showcase/input';
 import type { OwnPage } from '@platform/showcase/own';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import FilePick from '../panel/FilePick.astro';
 import { ownPhotoPath, ownTestimonialPath } from '../showcase/paths.ts';
 import type { Refusal } from '../showcase/refusal.ts';
 import type { Values } from '../staff/form.ts';
@@ -139,14 +140,14 @@ const title = t(own === null ? 'after.words' : 'showcase.own.sent');
                 enctype="multipart/form-data"
               >
                 <input type="hidden" name="expected" value={version} />
-                <input
+                <FilePick
+                  locale={locale}
                   id="own-file"
-                  class="own-file"
-                  type="file"
                   name="file"
+                  words={t('finance.receipt.add')}
+                  icon="image"
                   accept="image/jpeg,image/png,image/webp,image/avif"
                   required
-                  aria-label={t('showcase.field.photo')}
                 />
                 <label class="own-agree">
                   <span>{t('showcase.own.photoConsent')}</span>

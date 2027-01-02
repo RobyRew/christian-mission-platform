@@ -43,10 +43,6 @@ export function featurePath(id: string): string {
   return `${seasonPath(id)}/feature`;
 }
 
-export function heroPath(id: string): string {
-  return `${seasonPath(id)}/hero`;
-}
-
 /** The private preview of one of the season's hero's variants (the other builder's route). */
 export function heroFilePath(id: string, asset: string, width: number, format: string): string {
   return `${seasonPath(id)}/files/${asset}/${String(width)}.${format}`;

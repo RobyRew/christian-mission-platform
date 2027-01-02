@@ -1,5 +1,5 @@
 /**
- * The status a refused post of a page of testimonials or the gallery is drawn again with
+ * The status a refused post of the testimonials or of the pictures is drawn again with
  * (docs/slices/P2-09.md): a `ShowcaseError` by its code, with the fields at fault; a form the page did not
  * read (400, 413, 415); anything else logged by its name and code and answered 500.
  */
@@ -24,6 +24,7 @@ const STATUS: Readonly<Record<ShowcaseErrorCode, 403 | 404 | 409 | 422 | 500>> =
   stale: 409,
   exists: 409,
   no_consent: 409,
+  names_place: 409,
   not_visible: 409,
   not_ready: 409,
   published: 409,

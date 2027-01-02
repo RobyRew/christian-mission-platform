@@ -99,15 +99,15 @@ test('a size is written in the language of the page, and no file has none', () =
   expect(fileSize('en', 12)).toBe('1 KB');
 });
 
-/** The parts that are such a field: this one, and the photograph of a receipt with its camera. */
-const PARTS = ['components/finance/PhotoPick.astro', 'components/panel/FilePick.astro'];
-
-/** Forms of the gallery, the testimonials and the pages that still draw the browser's own; each takes the part in turn. */
-const TO_COME = [
-  'components/application/VoiceCard.astro',
+/**
+ * The parts that are such a field: this one, the photograph of a receipt with its camera, and the two tiles of the page
+ * editor, where the picture itself is pressed and the field lies unseen over it.
+ */
+const PARTS = [
+  'components/finance/PhotoPick.astro',
+  'components/page-editor/OpeningPanel.astro',
   'components/page-editor/PictureField.astro',
-  'pages/admin/gallery/index.astro',
-  'pages/admin/testimonials/[testimonial].astro',
+  'components/panel/FilePick.astro',
 ];
 
 test('no other form of the app draws the button of the browser', () => {
@@ -119,6 +119,5 @@ test('no other form of the app draws the button of the browser', () => {
         readFileSync(join(SOURCES, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''),
       ),
     );
-  expect(drawn).toEqual(expect.arrayContaining(PARTS));
-  expect(drawn.filter((file) => ![...PARTS, ...TO_COME].includes(file))).toEqual([]);
+  expect(drawn.sort()).toEqual(PARTS);
 });

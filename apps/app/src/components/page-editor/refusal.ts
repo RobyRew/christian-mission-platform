@@ -4,6 +4,8 @@
  *
  * - `invalid`: 422, each fault drawn beside its field, a fault of the page as a whole above the blocks,
  *   the values posted kept.
+ * - `clash`: 409, for a part that somebody else changed meanwhile: what was typed and what stands there now, to choose
+ *   from (./Clash.astro).
  * - `stale`: 409, the editor drawn with the newer draft, nothing of the post kept.
  * - `no_draft`, `not_a_draft` and `not_ready`: 409; a `not_ready` names the blocks whose pictures are not
  *   ready.
@@ -12,6 +14,7 @@
  *   names no action of the page is 400 (../staff/refusal.ts).
  * - Anything else is logged by its name and code, never its message, and answered 500.
  */
+import type { Block } from '@platform/content/blocks';
 import { ContentError } from '@platform/content/errors';
 import { ScheduleError } from '@platform/content/schedule';
 
@@ -39,8 +42,23 @@ export class BlockFaults extends Error {
   }
 }
 
+/**
+ * A part that somebody else changed since its form was drawn (docs/slices/P1-22.md, 3.8): `theirs` is the part as it is
+ * now. Nothing was written; the editor shows both and one is chosen.
+ */
+export class Clash extends Error {
+  readonly theirs: Block;
+
+  constructor(theirs: Block) {
+    super('The part changed since it was drawn');
+    this.name = 'Clash';
+    this.theirs = theirs;
+  }
+}
+
 /** How a refused action is drawn. */
 export type Refusal =
+  | { kind: 'clash'; status: 409; theirs: Block }
   | { kind: 'invalid'; status: 422; faults: readonly Fault[] }
   | { kind: 'stale'; status: 409 }
   | { kind: 'no_draft'; status: 409 }
@@ -67,6 +85,7 @@ function codeOf(error: unknown): unknown {
 export function refusalOf(error: unknown, where: { requestId: string; page: string }): Refusal {
   const form = formRefusalOf(error);
   if (form !== undefined) return form;
+  if (error instanceof Clash) return { kind: 'clash', status: 409, theirs: error.theirs };
   if (error instanceof BlockFaults) return { kind: 'invalid', status: 422, faults: error.faults };
   if (error instanceof FieldFaults) {
     const faults = [...error.faults].map(([field, code]) => ({ block: '', field, code }));

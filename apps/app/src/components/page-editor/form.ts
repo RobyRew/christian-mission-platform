@@ -19,6 +19,7 @@
  * ../staff/form.ts draws it again (ruling 47).
  */
 import { type Block, ITEM_KEY, RULE_TONES } from '@platform/content/blocks';
+import { hourOf } from '@platform/home/day';
 import { newKey } from '@platform/forms/definition';
 
 import { arrangeOf, type Arranged, moved, placeAfter } from '../makers/arrange.ts';
@@ -33,7 +34,14 @@ import { whenOf, whenText } from './when.ts';
 export type { Values };
 
 /** The fields every post of a block's form carries beside the block's own. */
-const FORM_FIELDS: ReadonlySet<string> = new Set(['action', 'expected', 'block', 'arrange']);
+const FORM_FIELDS: ReadonlySet<string> = new Set([
+  'action',
+  'expected',
+  'block',
+  'arrange',
+  'base',
+  'keep',
+]);
 
 /** The posted value of a box that is ticked. */
 const TICKED = 'yes';
@@ -62,6 +70,31 @@ function translatedValues(value: unknown, path: string, into: Record<string, str
   }
 }
 
+/** An hour as its field takes it, "09:30" for "9.30", or nothing for what is no hour of a day. */
+function clockOf(hour: string | undefined): string {
+  const match = /^(\d{1,2})[:.](\d{2})$/.exec(hour?.trim() ?? '');
+  const [hours, minutes] = [match?.[1] ?? '', match?.[2] ?? ''];
+  return match === null || Number(hours) > 23 || Number(minutes) > 59
+    ? ''
+    : `${hours.padStart(2, '0')}:${minutes}`;
+}
+
+/** The hour a text begins with and its words, or the whole text where it begins with none. */
+function apart(text: string): { hour: string; words: string } {
+  const { hour, words } = hourOf(text);
+  const clock = clockOf(hour);
+  return clock === '' ? { hour: '', words: text } : { hour: clock, words };
+}
+
+/** A text that may begin with an hour, as its fields: the hour of the first language that has one, and the words. */
+function hourValues(value: unknown, path: string, into: Record<string, string>): void {
+  const texts = LANGUAGES.map(
+    (language) => [language, apart(textValue(child(value, language)))] as const,
+  );
+  into[pathOf(path, 'hour')] = texts.find(([, { hour }]) => hour !== '')?.[1].hour ?? '';
+  for (const [language, { words }] of texts) into[pathOf(path, language)] = words;
+}
+
 /** The number of items a list is drawn with: the stored ones, and one empty item while it has room. */
 export function slotsOf(spec: ListSpec, stored: readonly unknown[]): number {
   return stored.length < spec.count.max ? stored.length + 1 : stored.length;
@@ -83,7 +116,8 @@ function storedValues(
     const value = child(stored, spec.name);
     switch (spec.kind) {
       case 'text':
-        translatedValues(value, path, into);
+        if (spec.hour) hourValues(value, path, into);
+        else translatedValues(value, path, into);
         break;
       case 'plain':
         into[path] = typeof value === 'string' ? value : '';
@@ -107,6 +141,7 @@ function storedValues(
       }
       case 'picture':
         if (value !== undefined) {
+          into[pathOf(path, 'asset')] = textValue(child(value, 'asset'));
           translatedValues(child(value, 'alt'), pathOf(path, 'alt'), into);
           if (child(value, 'decorative') === true) into[pathOf(path, 'decorative')] = TICKED;
         }
@@ -124,18 +159,29 @@ function storedValues(
       }
       case 'list':
         itemsOf(value).forEach((item, index) => {
-          storedValues(spec.fields, item, pathOf(path, String(index)), into);
+          const own = pathOf(path, String(index));
+          into[pathOf(own, 'held')] = TICKED;
+          if (spec.keyed) into[pathOf(own, 'key')] = textValue(child(item, 'key'));
+          storedValues(spec.fields, item, own, into);
         });
         break;
     }
   }
 }
 
-/** The values a stored block's form is drawn with. */
+/**
+ * The values a stored block's form is drawn with. Beside its fields: which picture stands in a field, which items are of
+ * the list and the key of each, by which a part is put together again when it is kept over another's (./clash.ts).
+ */
 export function blockValues(block: Block): Values {
   const into: Record<string, string> = {};
   storedValues(BLOCK_FIELDS[block.type], block, '', into);
   return into;
+}
+
+/** How many items the lists of a block hold, those inside an item among them. */
+export function itemsIn(block: Block): number {
+  return Object.keys(blockValues(block)).filter((name) => name.endsWith('.held')).length;
 }
 
 /** A block read from a post: its value for the store, and the faults the page found before the store. */
@@ -158,12 +204,19 @@ export class BlockReader {
   readonly faults = new Map<string, string>();
   /** The posted index of each item of a list in `value`, by the list's path in `value`. */
   private readonly places = new Map<string, number[]>();
+  /** The pictures a part kept over another's may name (`Kept`); nothing for a post of the part as it was drawn. */
+  private readonly pictures: ReadonlySet<string> | undefined;
   /** What the button of an item asked, and the path in `value` it ends at once its list is read. */
   private readonly arrange: Arranged | undefined;
   private arranged: string | undefined;
 
-  constructor(form: URLSearchParams) {
+  /**
+   * `pictures`: the part was kept over what somebody else saved meanwhile (./clash.ts), so its lists and its pictures are
+   * those of the post and not those of the draft; only a picture named here is taken from it.
+   */
+  constructor(form: URLSearchParams, pictures?: ReadonlySet<string>) {
     this.form = form;
+    this.pictures = pictures;
     const asked = arrangeOf(form);
     if (asked === null) this.faults.set('arrange', 'format');
     this.arrange = asked ?? undefined;
@@ -180,6 +233,20 @@ export class BlockReader {
       ro: this.text(pathOf(path, 'ro')),
       es: this.text(pathOf(path, 'es')),
     };
+  }
+
+  /** The texts at `path`, each with the hour of their one field before its words; a text nobody wrote stays blank. */
+  private timed(path: string): { en: string; ro: string; es: string } {
+    const given = this.text(pathOf(path, 'hour')).trim();
+    const clock = clockOf(given);
+    if (given !== '' && clock === '') this.faults.set(pathOf(path, 'hour'), 'format');
+    const join = (text: string): string => {
+      const { hour, words } = apart(text);
+      const first = clock === '' ? hour : clock;
+      return words.trim() === '' || first === '' ? text : `${first} ${words.trim()}`;
+    };
+    const { en, ro, es } = this.translated(path);
+    return { en: join(en), ro: join(ro), es: join(es) };
   }
 
   /** Whether the box `name` is ticked; a value other than the box's own is a fault `format`. */
@@ -214,6 +281,22 @@ export class BlockReader {
     return (this.form.get(name) ?? '').trim();
   }
 
+  /** How many items of the list `path` the post names, up to the most a list may hold. */
+  private itemsNamed(path: string, most: number): number {
+    let count = 0;
+    for (const name of this.form.keys()) {
+      if (!name.startsWith(`${path}.`)) continue;
+      const index = /^[0-9]{1,3}/.exec(name.slice(path.length + 1))?.[0];
+      if (index !== undefined) count = Math.max(count, Number(index) + 1);
+    }
+    return Math.min(count, most);
+  }
+
+  /** Whether the item at `path` was one of the list when its form was drawn, and not the empty one after the last. */
+  private isKept(path: string): boolean {
+    return this.peek(pathOf(path, 'held')) === TICKED;
+  }
+
   /** The value of `specs` at `posted` in the post, built over `stored`, its place in the value `built`. */
   private fields(
     specs: readonly FieldSpec[],
@@ -227,7 +310,7 @@ export class BlockReader {
       const kept = child(stored, spec.name);
       switch (spec.kind) {
         case 'text': {
-          const text = this.translated(own);
+          const text = spec.hour ? this.timed(own) : this.translated(own);
           // A one-line text is drawn in text areas (ruling 50): its line breaks become spaces before the
           // check, and any other control character is left for the library to refuse.
           value[spec.name] = spec.oneLine
@@ -267,12 +350,20 @@ export class BlockReader {
           break;
         }
         case 'picture': {
-          // A picture has fields only once the upload has stored one; its asset is the draft's.
-          const asset = child(kept, 'asset');
-          if (typeof asset !== 'string') break;
+          // A picture has fields only once the upload has stored one; its asset is the draft's. A part that is kept over
+          // another's names its own, which it is taken by only where the page has had that picture.
+          const named = this.text(pathOf(own, 'asset')).toLowerCase();
+          const asset =
+            this.pictures === undefined
+              ? child(kept, 'asset')
+              : this.pictures.has(named)
+                ? named
+                : undefined;
+          if (typeof asset !== 'string' && this.pictures === undefined) break;
           const alt = this.translated(pathOf(own, 'alt'));
           const decorative = this.ticked(pathOf(own, 'decorative'));
           const removed = this.ticked(pathOf(own, 'remove'));
+          if (asset === undefined) break;
           const described = LANGUAGES.some((language) => alt[language].trim() !== '');
           if (decorative && described) this.faults.set(pathOf(own, 'decorative'), 'both');
           if (removed) break;
@@ -311,12 +402,15 @@ export class BlockReader {
   ): Record<string, unknown>[] {
     const items: Record<string, unknown>[] = [];
     const places: number[] = [];
-    const slots = slotsOf(spec, stored);
+    const named = this.pictures === undefined ? 0 : this.itemsNamed(posted, spec.count.max);
+    const slots = this.pictures === undefined ? slotsOf(spec, stored) : named;
     for (let index = 0; index < slots; index += 1) {
       const own = pathOf(posted, String(index));
-      const isStored = index < stored.length;
+      const isStored = this.pictures === undefined ? index < stored.length : this.isKept(own);
       const asked = isStored && this.arrange?.path === own ? this.arrange.does : undefined;
       const removed = asked === 'remove';
+      // What tells an item of the list from the empty one after the last; read, so that it is no stray field.
+      this.text(pathOf(own, 'held'));
       if (removed) this.arranged = built;
       const blank = !isStored && this.blankSlot(spec.fields, own);
       // Every field of every slot is read, so that a field of a removed or blank item is no stray field;
@@ -335,7 +429,8 @@ export class BlockReader {
         continue;
       }
       if (spec.keyed) {
-        const key = child(stored[index], 'key');
+        const given = this.text(pathOf(own, 'key'));
+        const key = this.pictures === undefined ? child(stored[index], 'key') : given;
         item['key'] = typeof key === 'string' && ITEM_KEY.test(key) ? key : newKey('i');
       }
       places.push(index);
@@ -408,13 +503,4 @@ export function picturePaths(block: Block): string[] {
   };
   visit(BLOCK_FIELDS[block.type], block, '');
   return paths;
-}
-
-/** The value a stored block holds at a dotted path, or `undefined`. */
-export function storedAt(block: Block, path: string): unknown {
-  let value: unknown = block;
-  for (const step of path === '' ? [] : path.split('.')) {
-    value = Array.isArray(value) ? (value as unknown[])[Number(step)] : child(value, step);
-  }
-  return value;
 }

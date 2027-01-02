@@ -1,0 +1,217 @@
+---
+/**
+ * One part of a page as the site draws it, for its card in the editor's frame (docs/slices/P1-23.md, section 4,
+ * Website): by the components both services have from packages/home and packages/content, with the site's own rules for
+ * that page. What the site draws round the parts, such as the form of About us or the materials of Get ready, is no part
+ * an editor writes and is not drawn here.
+ */
+import type { Block, HeroBlock } from '@platform/content/blocks';
+import { safeHref } from '@platform/content/links';
+import Blocks from '@platform/content/components/Blocks.astro';
+import RichText from '@platform/content/components/RichText.astro';
+import { fallbackLang, pageValues, resolvedText } from '@platform/content/values';
+import HomePage from '@platform/home/components/HomePage.astro';
+import { aboutParts } from '@platform/home/pages/about.ts';
+import AboutPeople from '@platform/home/pages/AboutPeople.astro';
+import AboutWords from '@platform/home/pages/AboutWords.astro';
+import PageHeader from '@platform/home/pages/PageHeader.astro';
+import PagePart from '@platform/home/pages/PagePart.astro';
+import { textParts } from '@platform/home/pages/parts.ts';
+import { readyBlocks } from '@platform/home/pages/ready.ts';
+import ReadyLists from '@platform/home/pages/ReadyLists.astro';
+import TextSections from '@platform/home/pages/TextSections.astro';
+import { type Locale, translator } from '@platform/i18n';
+import { factsOf } from '@platform/season/public';
+
+import type { Card } from './canvas-cards.ts';
+import type { Canvas } from './canvas-read.ts';
+
+interface Props {
+  page: string;
+  card: Card;
+  canvas: Canvas;
+  /** The language the page is drawn in. */
+  locale: Locale;
+  organisation: string;
+  acceptLanguage: string | null;
+  apply: string | undefined;
+}
+
+const { page, card, canvas, locale, organisation, acceptLanguage, apply } = Astro.props;
+const { block, home } = card;
+const { season, images, regions } = canvas;
+const t = translator(locale);
+const values = season === null ? undefined : pageValues(factsOf(season), locale);
+// The pictures come named by their own address.
+const src = (name: string): string => name;
+// Nothing in the frame is pressed or sent. A page with a way to give is drawn with its button, whichever account the
+// site has.
+const GIVES = 'example';
+const actions = { apply, donateButtonId: GIVES };
+const own: Block[] = block === null ? [] : [block];
+
+/** The head of a page that an opening gives: its name, its sentence, its link and its picture. */
+function headOf(hero: HeroBlock) {
+  const title = resolvedText(hero.headline, locale, values) ?? '';
+  const text =
+    hero.sentence === undefined ? undefined : (resolvedText(hero.sentence, locale, values) ?? '');
+  const { picture } = hero;
+  const image = picture === undefined ? undefined : images.get(picture.asset);
+  const alt =
+    picture === undefined || picture.decorative === true
+      ? ''
+      : resolvedText(picture.alt, locale, values);
+  const label =
+    hero.link === undefined ? '' : (resolvedText(hero.link.label, locale, values) ?? '');
+  const target = hero.link === undefined ? undefined : safeHref(hero.link.href);
+  return {
+    title,
+    titleLang: fallbackLang(hero.headline, locale),
+    text: text === '' ? undefined : text,
+    textLang: fallbackLang(hero.sentence, locale),
+    picture: image === undefined || alt === null ? undefined : { image, alt },
+    link:
+      label !== '' && target !== undefined && 'href' in target
+        ? { label, href: target.href, lang: fallbackLang(hero.link?.label, locale) }
+        : undefined,
+  };
+}
+const HEADED: readonly string[] = ['about', 'get-involved', 'rules'];
+const head = block?.type === 'hero' && HEADED.includes(page) ? headOf(block) : undefined;
+
+const about =
+  block !== null && (page === 'about' || page === 'contact') && head === undefined
+    ? aboutParts({
+        about: [block],
+        contact: [],
+        images,
+        values: values ?? new Map<string, string>(),
+        locale,
+        routes:
+          block.type === 'people'
+            ? block.people.flatMap(({ contact }) => (contact === undefined ? [] : [contact]))
+            : [],
+        names: { who: t('pages.about.who'), people: t('pages.about.people') },
+      }).parts
+    : [];
+/** The names of the two parts of Get ready, which a list that repeats them is not headed by again. */
+const english = translator('en');
+const names = {
+  bring: [t('getInvolved.packing'), english('getInvolved.packing')],
+  rules: [t('ready.rules'), english('ready.rules')],
+};
+const ready =
+  page === 'rules' && block?.type === 'rule_cards'
+    ? readyBlocks(own, { locale, values: values ?? new Map<string, string>(), names })
+    : undefined;
+const words =
+  block?.type === 'rich_text' && ['rules', 'get-involved', 'privacy', 'terms'].includes(page)
+    ? textParts(block, locale, values)
+    : [];
+/** The words of a part of Donate, as that page sets them. */
+const GIVING =
+  'flex w-full max-w-measure flex-col gap-4 text-body text-pretty wrap-break-word text-ink-2 [&_a]:font-semibold [&_a]:text-ink [&_a]:underline [&_a]:underline-offset-4 [&_:is(h2,h3)]:mt-2 [&_:is(h2,h3)]:text-sub! [&_:is(h2,h3):first-child]:mt-0';
+---
+
+{home !== undefined ? (
+  <HomePage
+    blocks={home.blocks}
+    only={home.only}
+    images={images}
+    season={season}
+    regions={regions}
+    locale={locale}
+    acceptLanguage={acceptLanguage}
+    links={{ apply, signIn: '/', notify: '/newsletter', look: '#' }}
+    donateButtonId={GIVES}
+    organisation={organisation}
+    src={src}
+    now={new Date()}
+  />
+) : head !== undefined ? (
+  head.title !== '' && (
+    <PageHeader
+      locale={locale}
+      title={head.title}
+      titleLang={head.titleLang}
+      text={head.text}
+      textLang={head.textLang}
+      picture={head.picture}
+      src={src}
+    >
+      {head.link !== undefined && (
+        <a
+          href={head.link.href}
+          lang={head.link.lang}
+          class="inline-flex min-h-target items-center font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4"
+        >
+          {head.link.label}
+        </a>
+      )}
+    </PageHeader>
+  )
+) : about.some((part) => part.kind !== 'block') ? (
+  about.map(
+    (part, index) =>
+      part.kind !== 'block' && (
+        <PagePart
+          id={part.id}
+          name={part.name}
+          nameLang={part.lang}
+          after={index === 0 ? 'head' : 'part'}
+        >
+          {part.kind === 'people' ? (
+            <AboutPeople people={part.people} locale={locale} src={src} />
+          ) : (
+            part.words.block !== null && (
+              <AboutWords
+                block={part.words.block}
+                locale={locale}
+                values={values ?? new Map<string, string>()}
+                lang={part.words.lang}
+              />
+            )
+          )}
+        </PagePart>
+      ),
+  )
+) : ready !== undefined ? (
+  (['bring', 'rules'] as const).map(
+    (part, index) =>
+      ready[part].length > 0 && (
+        <PagePart id={part} name={names[part][0]} after={index === 0 ? 'head' : 'part'}>
+          {ready[part].map((group) => (
+            <ReadyLists group={group} part={names[part]} columns={part === 'bring' ? 3 : 2} />
+          ))}
+        </PagePart>
+      ),
+  )
+) : words.length > 0 && page === 'get-involved' ? (
+  words.map(
+    (part, index) =>
+      part.block !== null && (
+        <PagePart
+          id={part.id}
+          name={part.name ?? undefined}
+          nameLang={part.name === null ? undefined : part.lang}
+          after={index === 0 ? 'head' : 'part'}
+        >
+          <div lang={part.lang} class={GIVING}>
+            <RichText block={part.block} locale={locale} values={values} />
+          </div>
+        </PagePart>
+      ),
+  )
+) : words.length > 0 ? (
+  <TextSections parts={words} locale={locale} values={values} />
+) : (
+  <Blocks
+    blocks={own}
+    locale={locale}
+    images={images}
+    src={src}
+    actions={actions}
+    values={values}
+    opens={false}
+  />
+)}

@@ -1,0 +1,23 @@
+---
+/**
+ * What the row of a picture says to do: a file is dropped on it with a mouse, and chosen with a finger (./editor.css).
+ * While a file is on its way ./typing.ts says so in the same place.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+interface Props {
+  /** A picture stands there already. */
+  held: boolean;
+  locale: Locale;
+}
+
+const { held, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<span data-says>
+  <span class="pe-dropped">{t(held ? 'website.picture.another' : 'website.picture.none')}</span>
+  <span class="pe-touched">
+    {t(held ? 'website.picture.chooseAnother' : 'website.picture.choose')}
+  </span>
+</span>

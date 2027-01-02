@@ -20,6 +20,7 @@
     "@platform/db": "*",
     "@platform/email": "*",
     "@platform/forms": "*",
+    "@platform/home": "*",
     "@platform/i18n": "*",
     "@platform/media": "*",
     "@platform/resources": "*",

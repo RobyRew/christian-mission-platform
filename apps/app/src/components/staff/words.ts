@@ -77,7 +77,7 @@ export function textIn(text: { en: string; ro?: string; es?: string }, locale: L
 }
 
 /** The organisation's time zone, as the seasons have it unless they name another. */
-const ORGANISATION_ZONE = DEFAULT_TIME_ZONE;
+export const ORGANISATION_ZONE = DEFAULT_TIME_ZONE;
 
 /** The calendar day of `at` in `zone`, as `YYYY-MM-DD`. */
 function dayIn(at: Date, zone: string): string {
@@ -103,7 +103,8 @@ function dateText(locale: Locale, at: Date, zone: string, now: Date): string {
   }).format(at);
 }
 
-function clockText(locale: Locale, at: Date, zone: string): string {
+/** The hour and the minutes alone: "09:20". */
+export function clockText(locale: Locale, at: Date, zone: string = ORGANISATION_ZONE): string {
   return new Intl.DateTimeFormat(siteDateLocale(locale), { ...CLOCK, timeZone: zone }).format(at);
 }
 
@@ -120,6 +121,18 @@ export function utcText(
   now: Date = new Date(),
 ): string {
   return `${dateText(locale, at, zone, now)}, ${clockText(locale, at, zone)}`;
+}
+
+/** An instant after a word such as "Saved": the clock alone for today, and with its date for an earlier day. */
+export function savedText(
+  locale: Locale,
+  at: Date,
+  zone: string = ORGANISATION_ZONE,
+  now: Date = new Date(),
+): string {
+  return dayIn(at, zone) === dayIn(now, zone)
+    ? clockText(locale, at, zone)
+    : utcText(locale, at, zone, now);
 }
 
 /**

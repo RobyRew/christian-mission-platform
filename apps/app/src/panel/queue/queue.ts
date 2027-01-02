@@ -190,14 +190,14 @@ const ENTRIES: { [Kind in QueueKind]: Entry<QueueParts[Kind]> } = {
     named: (part) => part.filter(({ person }) => person !== null).length,
   },
   testimonials: {
-    asked: opens('/admin/testimonials'),
+    asked: opens('/website/testimonials'),
     permission: 'testimonials.moderate',
     count: counts.testimonialsToRead,
     read: rows.testimonialRows,
     named: each,
   },
   pages: {
-    asked: opens('/admin/pages'),
+    asked: opens('/website'),
     permission: 'content.manage',
     count: counts.pageDrafts,
     read: rows.pageRows,
@@ -253,6 +253,7 @@ class Tally {
   readonly #seasons = new Map<string, number>();
   #organisation = 0;
   #messages = 0;
+  #testimonials = 0;
   readonly #money = {
     expenses: new Map<string, number>(),
     contributions: new Map<string, number>(),
@@ -260,6 +261,7 @@ class Tally {
 
   add(entry: AnyEntry, counted: number | SeasonCount[]): void {
     if (entry === ENTRIES.messages && typeof counted === 'number') this.#messages = counted;
+    if (entry === ENTRIES.testimonials && typeof counted === 'number') this.#testimonials = counted;
     const things = (count: number): number => (entry.asOne === true ? Math.min(count, 1) : count);
     if (typeof counted === 'number') this.#organisation += things(counted);
     else {
@@ -281,6 +283,7 @@ class Tally {
       seasons: this.#seasons,
       organisation: this.#organisation,
       messages: this.#messages,
+      testimonials: this.#testimonials,
       money: this.#money,
     };
   }

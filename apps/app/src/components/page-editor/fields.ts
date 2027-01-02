@@ -49,6 +49,7 @@ export type FieldLabel =
   | 'value'
   | 'note'
   | 'words'
+  | 'hour'
   | 'secondLine'
   | 'figure'
   | 'text'
@@ -92,6 +93,11 @@ export interface TextSpec {
   /** A rich text's source (decision 7): its syntax is named under it. */
   rich: boolean;
   optional: boolean;
+  /**
+   * The text may begin with an hour ("10:00 Games in the yard"), which the site sets apart from the words (`hourOf` of
+   * packages/home): it has a field of its own, `<path>.hour`, one for the three languages.
+   */
+  hour: boolean;
 }
 
 /** A text in one language that is not translated: a person's name. */
@@ -181,7 +187,13 @@ export type FieldSpec =
 function text(
   name: FieldLabel,
   max: number,
-  options: { multiline?: boolean; oneLine?: boolean; rich?: boolean; optional?: boolean } = {},
+  options: {
+    multiline?: boolean;
+    oneLine?: boolean;
+    rich?: boolean;
+    optional?: boolean;
+    hour?: boolean;
+  } = {},
 ): TextSpec {
   return {
     kind: 'text',
@@ -192,6 +204,7 @@ function text(
     oneLine: options.oneLine ?? false,
     rich: options.rich ?? false,
     optional: options.optional ?? false,
+    hour: options.hour ?? false,
   };
 }
 
@@ -228,7 +241,7 @@ export const BLOCK_FIELDS: Readonly<Record<BlockType, readonly FieldSpec[]>> = {
   ],
   story: [
     list('scenes', 'scenes', 'scene', SCENES_COUNT, [
-      text('words', SCENE_WORDS_MAX),
+      text('words', SCENE_WORDS_MAX, { hour: true }),
       { ...text('line', SCENE_LINE_MAX, { optional: true }), label: 'secondLine' },
       PICTURE,
     ]),
@@ -293,14 +306,6 @@ export function controlId(block: string, path: string): string {
   return `${block}-${path.replaceAll('.', '-')}`;
 }
 
-/**
- * The id of the type select of an add form: the one that adds first (`after` empty), or the one that adds
- * after the block `after`. The refusal's summary leads to it when its type is at fault (ruling 49).
- */
-export function addTypeId(after: string): string {
-  return after === '' ? 'add-first-type' : `${after}-add-type`;
-}
-
 /** One step of the words that name a field: a field's label, an item and its number, or a language. */
 export type Part =
   | { kind: 'field'; label: FieldLabel }
@@ -334,6 +339,10 @@ export function locate(type: BlockType, field: string): { parts: Part[]; control
     const next = steps[index];
     switch (spec.kind) {
       case 'text': {
+        if (spec.hour && next === 'hour') {
+          parts.splice(-1, 1, { kind: 'field', label: 'hour' });
+          return { parts, control: pathOf(path, 'hour') };
+        }
         const language = isLanguageStep(next) ? next : 'en';
         if (isLanguageStep(next)) parts.push({ kind: 'language', locale: next });
         return { parts, control: pathOf(path, language) };

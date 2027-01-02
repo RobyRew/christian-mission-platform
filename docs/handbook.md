@@ -113,15 +113,17 @@ sign-in, step by step, its first System Admin included:
 The Share button of the site offers pictures of the season on the home page, drawn from its name, dates and
 place. Without a photograph they are waves, a colour and night. To use photographs, up to three:
 
-1. The photograph is on the site already: the season's hero picture, or a picture somebody uploaded and published in
-   the **Gallery**. No other is offered.
+1. The photograph is on the site already: the season's hero picture, or a picture somebody added and published in
+   **Website → Pictures**. No other is offered.
 2. Everyone in it agreed to photographs on social networks, which the consent names since 2026-12-24, and a child's
-   parents did in writing. The platform does not ask or keep this: the person who chooses knows it. Whoever answered
-   the earlier words agreed to the website and our communications only.
+   parents did in writing. The platform does not ask or keep this: the person who chooses knows it. What the library
+   asks before it publishes a picture is the consent to the site alone. Whoever answered the earlier words agreed to the
+   website and our communications only.
 3. Panel → **Seasons** → the season → **Pictures to share** → **Choose a photograph** → **Use**. The first one chosen is
    also the picture of the link previews. The worker draws them over the next minutes; the row says how many are there.
-4. To take one back: **Remove** there, or withdraw it from the gallery. The site stops showing its pictures at once; an
-   edge cache may hold a file for up to an hour. A copy somebody already sent stays where it was sent.
+4. To take one back: **Remove** there, or take it off the site in **Website → Pictures**. The site stops showing its
+   pictures at once; an edge cache may hold a file for up to an hour. A copy somebody already sent stays where it was
+   sent.
 
 The season's **Place**, beside its name, is written in those pictures: a town or a region, never a camp's address.
 

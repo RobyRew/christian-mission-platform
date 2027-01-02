@@ -52,6 +52,13 @@ export interface PolicyOptions {
    * Given only for the policy of the form pages.
    */
   botCheckOrigin?: string;
+  /** `app`: the page shows a page of this service in a frame (docs/slices/P1-23.md, section 4, Website). */
+  framesOwn?: boolean;
+  /**
+   * `app`: the answer is the page that is shown there. This service alone may frame it; it runs no script, opens no
+   * connection and posts no form (docs/hardening.md, "The page in our own frame").
+   */
+  framedByOwn?: boolean;
 }
 
 /**
@@ -88,16 +95,26 @@ function fixedDirectives(options: PolicyOptions): string[] {
     : ["'self'", identity, webSite];
   // The bot check's widget is drawn in a frame of the vendor's origin. It is named here and not only in
   // `pagePolicy`, since this text is a page's whole policy under the development server.
-  const framed = [web ? undefined : chat, botCheck].filter((origin) => origin !== undefined);
-  const frameSrc = framed.length > 0 ? framed : ["'none'"];
+  const shown = framedByOwn(options);
+  const framed = [
+    !web && options.framesOwn === true ? "'self'" : undefined,
+    web ? undefined : chat,
+    botCheck,
+  ].filter((origin) => origin !== undefined);
+  const frameSrc = framed.length > 0 && !shown ? framed : ["'none'"];
 
   return [
     directive('base-uri', ["'none'"]),
     directive('object-src', ["'none'"]),
-    directive('frame-ancestors', ["'none'"]),
-    directive('form-action', formAction),
+    directive('frame-ancestors', [shown ? "'self'" : "'none'"]),
+    directive('form-action', shown ? ["'none'"] : formAction),
     directive('frame-src', frameSrc),
   ];
+}
+
+/** Whether the answer is the one page `app` shows in a frame of its own; `web` has none. */
+function framedByOwn(options: PolicyOptions): boolean {
+  return options.service === 'app' && options.framedByOwn === true;
 }
 
 /** The statistics origin as a source: of `web` alone, and checked as an origin for either service. */
@@ -169,8 +186,11 @@ export function pagePolicy(framework: string, options: PolicyOptions): string {
   const statistics = statisticsSource(options);
   const botCheck = botCheckSource(options);
 
-  const kept: string[] = [];
-  const seen = new Set<string>();
+  const shown = framedByOwn(options);
+
+  const kept: string[] = shown ? [directive('script-src', ["'none'"])] : [];
+  // What the framework allows its scripts by is left out of a page that runs none.
+  const seen = new Set<string>(shown ? ['script-src', 'script-src-elem', 'script-src-attr'] : []);
   for (const part of framework.split(';')) {
     const [name, ...values] = part.trim().split(/\s+/);
     if (name === undefined || name === '') continue;
@@ -191,7 +211,7 @@ export function pagePolicy(framework: string, options: PolicyOptions): string {
     ...kept,
     directive('img-src', ["'self'"]),
     directive('font-src', ["'self'"]),
-    directive('connect-src', ["'self'", statistics]),
+    directive('connect-src', shown ? ["'none'"] : ["'self'", statistics]),
     ...fixedDirectives(options),
   ].join('; ');
 }

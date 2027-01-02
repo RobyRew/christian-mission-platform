@@ -40,7 +40,7 @@ interface Props {
   /** `ORG_NAME` and the host of `WEB_ORIGIN`: words of the drawn pictures. */
   organisation: string;
   host: string;
-  /** The gallery's address, for someone who may open it. */
+  /** The address of the library of pictures, for someone who may open it. */
   gallery?: string | undefined;
 }
 
@@ -127,7 +127,7 @@ const choosing =
               {gallery !== undefined && (
                 <p>
                   <a class="se-link" href={withQuery(gallery, url)}>
-                    {t('panel.page.gallery')}
+                    {t('panel.tab.pictures')}
                   </a>
                 </p>
               )}

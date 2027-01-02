@@ -9,6 +9,7 @@ import type { Queryable } from '@platform/db/context';
 import { type Cadence, readReportPrefs, takesHealthReport } from '@platform/db/reports/prefs';
 import {
   periodParameter,
+  readPageVisits,
   readSiteFigures,
   type SiteFigures,
   type SitePeriod,
@@ -55,6 +56,8 @@ export async function regionNames(client: Queryable): Promise<RegionNames> {
 export interface VisitsPage {
   period: SitePeriod;
   figures: SiteFigures;
+  /** How often each page was opened in those days, by its key. */
+  pages: ReadonlyMap<string, number>;
 }
 
 /** The visits and donate presses of the `?days=` period, up to today in UTC. */
@@ -65,10 +68,11 @@ export async function loadVisits(
   now: Date,
 ): Promise<VisitsPage> {
   const period = periodParameter(url.searchParams.get('days'));
-  const figures = await asStaff(pool, actor, 'statistics.visits', (client) =>
-    readSiteFigures(client, period, now),
-  );
-  return { period, figures };
+  return asStaff(pool, actor, 'statistics.visits', async (client) => ({
+    period,
+    figures: await readSiteFigures(client, period, now),
+    pages: await readPageVisits(client, period, now),
+  }));
 }
 
 /** The window of the system panels: the last day for jobs and probes, 30 days for email. */

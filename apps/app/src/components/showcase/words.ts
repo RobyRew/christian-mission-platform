@@ -1,11 +1,14 @@
 /**
- * The words of the pages of testimonials and the gallery (docs/slices/P2-09.md): a state, a source, a
+ * The words of the testimonials and of the pictures (docs/slices/P2-09.md): a state, a source, a
  * consent, a language, a refusal, a field and the line after an action, each a message key of
  * `@platform/i18n`.
  */
-import type { MessageKey, Translate } from '@platform/i18n';
+import { type Locale, type MessageKey, type Translate, translator } from '@platform/i18n';
 import type { ShowcaseErrorCode } from '@platform/showcase/errors';
 import type { Giver, Language, Means, Source, Status } from '@platform/showcase/input';
+
+import { dayOf } from '../audit/words.ts';
+import { dayText as longDay, shortDay } from '../portal/words.ts';
 
 export const STATUS_WORDS: Readonly<Record<Status, MessageKey>> = {
   pending: 'showcase.status.pending',
@@ -44,6 +47,7 @@ const REFUSALS: Readonly<Record<ShowcaseErrorCode | 'form' | 'failed', MessageKe
   stale: 'showcase.refused.stale',
   exists: 'showcase.refused.exists',
   no_consent: 'showcase.refused.no_consent',
+  names_place: 'showcase.refused.names_place',
   not_visible: 'showcase.refused.not_visible',
   not_ready: 'showcase.refused.not_ready',
   published: 'showcase.refused.published',
@@ -126,4 +130,33 @@ export function uploadErrorText(t: Translate, value: string | null): string | un
   if (value === null || !Object.hasOwn(UPLOAD_ERRORS, value)) return undefined;
   const key = UPLOAD_ERRORS[value];
   return key === undefined ? undefined : t(key);
+}
+
+/** A day as these pages say it: "16 May", and with its year when it is not this one. */
+export function dayText(locale: Locale, at: Date, now: Date = new Date()): string {
+  const day = dayOf(at);
+  return day.slice(0, 4) === dayOf(now).slice(0, 4) ? shortDay(day, locale) : longDay(day, locale);
+}
+
+/** Words of somebody between the marks of the language they are in, which need not be the page's. */
+export const quoted = ({ text, lang }: { text: string; lang: Language }): string =>
+  translator(lang)('showcase.public.quoted', { quote: text });
+
+/** How a consent was given: "Given by the person, online, on 16 May". */
+export function consentText(
+  t: Translate,
+  locale: Locale,
+  consent: { givenBy: string; means: string; recordedAt: Date },
+): string {
+  return t('showcase.consent.summary', {
+    who: t(consent.givenBy === 'guardian' ? GIVER_WORDS.guardian : GIVER_WORDS.self),
+    how: t(
+      consent.means === 'spoken'
+        ? MEANS_WORDS.spoken
+        : consent.means === 'in_writing'
+          ? MEANS_WORDS.in_writing
+          : MEANS_WORDS.online,
+    ),
+    date: dayText(locale, consent.recordedAt),
+  });
 }

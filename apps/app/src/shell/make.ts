@@ -46,7 +46,13 @@ const MADE: readonly Made[] = [
     guard: '/admin/resources/new',
     drawing: 'materials',
   },
-  { label: 'panel.page.newTestimonial', page: '/admin/testimonials/new', drawing: 'heart' },
+  {
+    label: 'panel.page.newTestimonial',
+    page: '/website/testimonials',
+    add: { name: '1', at: 'testimonial-new' },
+    guard: '/admin/testimonials/new',
+    drawing: 'heart',
+  },
   {
     label: 'survey.list.new',
     page: '/messages/surveys',

@@ -1664,3 +1664,24 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   of a receipt stay in the window.
 - Not done: the previews of the website's pages are wider than a phone at 200 % text; the gallery, the testimonials and
   the page editor still have the browser's own file field; some controls at a desk with a touch screen are 40 points high.
+
+### 2027-01-02: the website, its editor and its public pages (0107, 0108)
+
+- Website of the office: the page stands in the middle as visitors will see it, with its fields beside it. What is typed
+  is kept by itself; two people in one part are asked which words stay; a page is published now or on a day; the versions
+  are one press away. The opening of Home is written there for each state of a season, and nowhere else: the season's own
+  address refuses its words and its picture, since it asks about no name that is still a secret.
+- The page in the middle is a document of its own that only our own app may frame, without scripts (docs/hardening.md,
+  "The page in our own frame").
+- Testimonials and pictures are views of Website. A testimonial whose words, or what stands behind its first name, name a
+  village or a team is refused; a picture goes on the site with the consent of whoever can be recognised in it (0108).
+- How often a page is opened is counted by day on the server, with no cookie and no address kept (0107).
+- The public site: Home in its new order and about five screens of a phone at most in Romanian and English, five
+  questions, a person with their region and a way to write to them, and the button of the bar out of the way of the last
+  one of the page.
+- A village beside a person is asked about again before a page is published or given its hour: a version of last year may
+  name a place that joined the list since.
+- Facts are separated by commas on the website too, in the calendar file and in the preview of a link.
+- Not done: Home in Spanish with every part filled is 5.2 screens of a phone; the pictures of a page and of the opening
+  are uploaded in their editors and not chosen from the library, and no consent is written down for them; a list of
+  pictures or testimonials stops at 500.

@@ -109,7 +109,7 @@ export const SECTIONS: Readonly<Record<SettingsSection, SectionEntry>> = {
 };
 
 /** The sets of sibling pages drawn as tabs under a record's title. */
-export type PanelSet = 'page' | 'application';
+export type PanelSet = 'application';
 
 /** One page of the app: what it is called, and what stands above it. */
 export interface AppPage {
@@ -490,24 +490,46 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   },
 
   // ---- Website ----
-  // docs/slices/P1-04.md, P1-08.md: the pages of the public site, one of them as a record of three tabs, and its
-  // resources; docs/slices/P2-05.md: a song's lyrics and audio, and the set lists of the seasons.
+  // docs/slices/P1-04.md, P1-08.md: the pages of the public site and its resources; docs/slices/P2-05.md: a song's lyrics
+  // and audio, and the set lists of the seasons.
+  // docs/slices/P1-23.md, section 4: the pages with the one that is open, and the visits, a link at the end of the title.
+  '/website': { label: 'panel.page.pages', parent: '/admin', icon: 'monitor' },
+  '/website/[key]': { label: 'panel.page.pageEdit', parent: '/website' },
+  '/website/visits': { label: 'panel.page.visits', parent: '/website', icon: 'eye', button: true },
+  // docs/slices/P2-09.md: what people said of a season, and the one library of pictures, each with the one that is open.
+  '/website/testimonials': {
+    label: 'panel.page.testimonials',
+    parent: '/admin',
+    icon: 'heart',
+  },
+  '/website/testimonials/[testimonial]': {
+    label: 'panel.page.testimonial',
+    parent: '/website/testimonials',
+  },
+  '/website/pictures': { label: 'panel.tab.pictures', parent: '/admin', icon: 'image' },
+  '/website/pictures/[item]': { label: 'panel.page.galleryItem', parent: '/website/pictures' },
+  // The addresses before. Each leads on; the page of one keeps its posts, and draws it again when one is refused.
   '/admin/pages': {
     label: 'panel.page.pages',
     parent: '/admin',
-    title: 'content.list.title',
+    leadsOn: true,
     icon: 'monitor',
   },
-  '/admin/pages/[key]': { label: 'panel.page.pageEdit', parent: '/admin/pages', set: 'page' },
+  '/admin/pages/[key]': { label: 'panel.page.pageEdit', parent: '/website', leadsOn: true },
+  '/admin/pages/[key]/opening': {
+    label: 'panel.page.pageEdit',
+    parent: '/website',
+    leadsOn: true,
+  },
   '/admin/pages/[key]/preview': {
     label: 'panel.page.preview',
     parent: '/admin/pages/[key]',
-    set: 'page',
+    leadsOn: true,
   },
   '/admin/pages/[key]/history': {
     label: 'panel.page.history',
     parent: '/admin/pages/[key]',
-    set: 'page',
+    leadsOn: true,
   },
   // docs/slices/P1-23.md, section 4: the materials and one of them, for whoever reads and for whoever changes them.
   '/materials': {
@@ -549,24 +571,34 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   '/admin/testimonials': {
     label: 'panel.page.testimonials',
     parent: '/admin',
-    title: 'showcase.testimonials.title',
+    leadsOn: true,
     icon: 'heart',
   },
-  '/admin/testimonials/new': { label: 'panel.page.newTestimonial', parent: '/admin/testimonials' },
+  '/admin/testimonials/new': {
+    label: 'panel.page.newTestimonial',
+    parent: '/website/testimonials',
+    leadsOn: true,
+  },
   '/admin/testimonials/[testimonial]': {
     label: 'panel.page.testimonial',
-    parent: '/admin/testimonials',
+    parent: '/website/testimonials',
+    leadsOn: true,
   },
   '/admin/gallery': {
-    label: 'panel.page.gallery',
+    label: 'panel.tab.pictures',
     parent: '/admin',
-    title: 'showcase.gallery.title',
+    leadsOn: true,
     icon: 'image',
   },
-  '/admin/gallery/[item]': { label: 'panel.page.galleryItem', parent: '/admin/gallery' },
+  '/admin/gallery/[item]': {
+    label: 'panel.page.galleryItem',
+    parent: '/website/pictures',
+    leadsOn: true,
+  },
   '/admin/statistics/visits': {
     label: 'panel.page.visits',
     parent: '/admin',
+    leadsOn: true,
     icon: 'eye',
   },
 

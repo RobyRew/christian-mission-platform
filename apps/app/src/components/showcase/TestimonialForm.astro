@@ -1,16 +1,15 @@
 ---
 /**
- * A testimonial's form in the panel (docs/slices/P2-09.md), for a new one and one being changed: the first
- * name, the words in each language with the language the person wrote in, and the season; not the village, which the site does not show beside a person (P-299). A
- * grouped form of the panel's kit; the fields a refusal names carry its sentence. The line under the words
- * says what changing them does to the consent.
+ * The fields of a testimonial (docs/slices/P2-09.md), for a new one and one being changed: the first name, the words in
+ * each language with the language the person wrote in, and the season; not the village, which the site does not show
+ * beside a person (P-299). The fields a refusal names carry its sentence. While it is on the site the name and the words
+ * the person wrote are read only, since the consent is to them; a translation may change.
  */
 import { LANGUAGES, NAME_MOST, QUOTE_MOST, wordsIn } from '@platform/showcase/input';
 import type { SeasonChoice } from '@platform/showcase/testimonials';
 import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
-import FormGroup from '../panel/FormGroup.astro';
-import FormRow from '../panel/FormRow.astro';
 import type { Values } from '../staff/form.ts';
 
 import { LANGUAGE_WORDS } from './words.ts';
@@ -28,67 +27,66 @@ interface Props {
 
 const { id, values, seasons, locale, faults, locked = false } = Astro.props;
 const t = translator(locale);
-const fault = (field: string): string | undefined =>
-  faults.includes(field) ? t('showcase.fault.field') : undefined;
+const wrong = (field: string): boolean => faults.includes(field);
 const value = (field: string): string => values[field] ?? '';
-const described = (field: string, hint: boolean): string | undefined => {
-  const ids = [
-    ...(hint ? [`${id}-${field}-hint`] : []),
-    ...(fault(field) === undefined ? [] : [`${id}-${field}-fault`]),
-  ];
-  return ids.length === 0 ? undefined : ids.join(' ');
-};
+/** The ids of the lines under a field: its hint, and its fault. */
+const described = (field: string, hint: boolean): string | undefined =>
+  [hint && `${id}-${field}-hint`, wrong(field) && `${id}-${field}-fault`]
+    .filter((each) => each !== false)
+    .join(' ') || undefined;
 ---
 
-<FormGroup title={t('showcase.group.words')} id={`${id}-words`}>
-  <FormRow
-    label={t('showcase.field.name')}
-    for={`${id}-name`}
-    hint={t('showcase.hint.name')}
-    hintId={`${id}-name-hint`}
-    fault={fault('name')}
-    faultId={`${id}-name-fault`}
-  >
-    <input
-      id={`${id}-name`}
-      name="name"
-      required
-      readonly={locked}
-      maxlength={String(NAME_MOST)}
-      value={value('name')}
-      autocomplete="off"
-      aria-describedby={described('name', true)}
-    />
-  </FormRow>
-  <FormRow
-    label={t('showcase.field.originalLocale')}
-    for={`${id}-original`}
-    fault={fault('originalLocale')}
-    faultId={`${id}-originalLocale-fault`}
-  >
-    <select
-      id={`${id}-original`}
-      name="originalLocale"
-      disabled={locked}
-      aria-describedby={described('originalLocale', false)}
-    >
-      {LANGUAGES.map((language) => (
-        <option value={language} selected={value('originalLocale') === language}>
-          {t(LANGUAGE_WORDS[language])}
-        </option>
-      ))}
-    </select>
-    {locked && <input type="hidden" name="originalLocale" value={value('originalLocale')} />}
-  </FormRow>
+<div class="se-field">
+  <label class="se-label" for={`${id}-name`}>
+    {t('showcase.field.name')}
+  </label>
+  <input
+    id={`${id}-name`}
+    name="name"
+    required
+    readonly={locked}
+    maxlength={String(NAME_MOST)}
+    value={value('name')}
+    autocomplete="off"
+    aria-describedby={described('name', false)}
+    aria-invalid={wrong('name') ? 'true' : undefined}
+  />
+  {wrong('name') && (
+    <p class="se-fault" id={`${id}-name-fault`}>
+      {t('showcase.fault.name')}
+    </p>
+  )}
+</div>
+
+{locked ? (
+  <input type="hidden" name="originalLocale" value={value('originalLocale')} />
+) : (
+  <ChoiceChips
+    type="radio"
+    name="originalLocale"
+    legend={t('showcase.field.originalLocale')}
+    required
+    invalid={wrong('originalLocale')}
+    options={LANGUAGES.map((language) => ({
+      value: language,
+      label: t(LANGUAGE_WORDS[language]),
+      checked: value('originalLocale') === language,
+    }))}
+  />
+)}
+
+<fieldset class="sc-group">
+  <legend>{t('showcase.field.quote')}</legend>
+  {wrong('quote') && (
+    <p class="se-fault" id={`${id}-quote-fault`}>
+      {t('showcase.fault.quote')}
+    </p>
+  )}
   {LANGUAGES.map((language) => (
-    <FormRow
-      label={t('showcase.field.quoteIn', { language: t(LANGUAGE_WORDS[language]) })}
-      for={`${id}-quote-${language}`}
-      hint={language === 'en' ? t('showcase.hint.quote') : undefined}
-      hintId={`${id}-quote-hint`}
-      fault={language === 'en' ? fault('quote') : undefined}
-      faultId={`${id}-quote-fault`}
-    >
+    <div class="se-field">
+      <label class="se-label" for={`${id}-quote-${language}`}>
+        {t(LANGUAGE_WORDS[language])}
+      </label>
       <textarea
         id={`${id}-quote-${language}`}
         name={`quote.${language}`}
@@ -96,28 +94,38 @@ const described = (field: string, hint: boolean): string | undefined => {
         rows="3"
         maxlength={String(QUOTE_MOST)}
         readonly={locked && language === value('originalLocale')}
-        aria-describedby={language === 'en' ? described('quote', true) : undefined}
+        aria-describedby={described('quote', true)}
+        aria-invalid={wrong('quote') ? 'true' : undefined}
       >{value(`quote.${language}`)}</textarea>
-    </FormRow>
+    </div>
   ))}
-</FormGroup>
+  <p class="sc-note" id={`${id}-quote-hint`}>
+    {t(locked ? 'showcase.hint.locked' : 'showcase.hint.quote')}
+  </p>
+</fieldset>
 
-<FormGroup title={t('showcase.group.where')} id={`${id}-where`}>
-  <FormRow
-    label={t('showcase.field.season')}
-    for={`${id}-season`}
-    fault={fault('season')}
-    faultId={`${id}-season-fault`}
+<div class="se-field">
+  <label class="se-label" for={`${id}-season`}>
+    {t('showcase.field.season')}
+  </label>
+  <select
+    id={`${id}-season`}
+    name="season"
+    aria-describedby={described('season', false)}
+    aria-invalid={wrong('season') ? 'true' : undefined}
   >
-    <select id={`${id}-season`} name="season" aria-describedby={described('season', false)}>
-      <option value="" selected={value('season') === ''}>
-        {t('showcase.noSeason')}
+    <option value="" selected={value('season') === ''}>
+      {t('showcase.noSeason')}
+    </option>
+    {seasons.map((season) => (
+      <option value={season.id} selected={value('season') === season.id}>
+        {wordsIn(season.name, locale).text}
       </option>
-      {seasons.map((season) => (
-        <option value={season.id} selected={value('season') === season.id}>
-          {wordsIn(season.name, locale).text}
-        </option>
-      ))}
-    </select>
-  </FormRow>
-</FormGroup>
+    ))}
+  </select>
+  {wrong('season') && (
+    <p class="se-fault" id={`${id}-season-fault`}>
+      {t('showcase.fault.field')}
+    </p>
+  )}
+</div>

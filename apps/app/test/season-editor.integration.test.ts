@@ -592,6 +592,11 @@ function websitePage(season: string): string {
   return `/season/website?season=${season}`;
 }
 
+/** The opening of Home for one state of a season, in the editor of the site (docs/slices/P1-22.md, 3.8). */
+function openingPage(season: string, state: string): string {
+  return `/website/home?part=opening&state=${state}&season=${season}`;
+}
+
 function standsPage(season: string): string {
   return `/season/state?season=${season}`;
 }
@@ -1030,21 +1035,21 @@ describe('27. every action of the season page checks its input with its lengths 
   });
 
   test('27. words.set: the headline and the sentence above their lengths', async () => {
-    const page = websitePage(seasonB);
+    const page = openingPage(seasonB, 'announced');
     const where = having('state', 'announced');
     const cases: [Record<string, string>, string, MessageKey][] = [
-      [{ 'headline.en': text(41) }, 'headline.en', 'season.field.headline'],
+      [{ 'headline.en': text(41) }, 'headline.en', 'content.field.headline'],
       [
         { 'headline.en': 'Coming soon', 'headline.ro': text(41, 'ș') },
         'headline.ro',
-        'season.field.headline',
+        'content.field.headline',
       ],
       [
         { 'headline.en': 'Coming soon', 'sentence.en': text(121) },
         'sentence.en',
-        'season.field.sentence',
+        'content.field.sentence',
       ],
-      [{ 'headline.en': 'Coming <b>soon</b>' }, 'headline.en', 'season.field.headline'],
+      [{ 'headline.en': 'Coming <b>soon</b>' }, 'headline.en', 'content.field.headline'],
     ];
     for (const [changes, control, label] of cases) {
       await expectRefused({ page, action: 'words.set', changes, control, label: t(label), where });
@@ -1054,7 +1059,7 @@ describe('27. every action of the season page checks its input with its lengths 
   test('47. words.set: each line break of the sentence becomes one space, and the store keeps one line', async () => {
     const { answer } = await submit(
       ana,
-      websitePage(seasonB),
+      openingPage(seasonB, 'thanks'),
       'words.set',
       {
         'headline.en': 'Example thanks',
@@ -1074,11 +1079,11 @@ describe('27. every action of the season page checks its input with its lengths 
 
   test('47. words.set: any other control character in the sentence is still refused', async () => {
     await expectRefused({
-      page: websitePage(seasonB),
+      page: openingPage(seasonB, 'thanks'),
       action: 'words.set',
       changes: { 'headline.en': 'Example thanks', 'sentence.en': 'Thank you\u0007 for coming.' },
       control: 'sentence.en',
-      label: t('season.field.sentence'),
+      label: t('content.field.sentence'),
       where: having('state', 'thanks'),
     });
   });
@@ -1086,12 +1091,34 @@ describe('27. every action of the season page checks its input with its lengths 
   test('27. words.set: a headline of exactly 40 characters passes', async () => {
     const { answer } = await submit(
       ana,
-      websitePage(seasonB),
+      openingPage(seasonB, 'announced'),
       'words.set',
       { 'headline.en': text(40, 'ă') },
       having('state', 'announced'),
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+  });
+
+  test('P1-22, 3.8. words.set on the address of the season: refused as no act of it, whoever posts it', async () => {
+    const { rows: before } = await withClient(database.urls.admin, (client) =>
+      client.query('select * from season_state_text order by season_id, state'),
+    );
+    for (const [cookie, season] of [
+      [ana, seasonB],
+      [sam, SEASON_A],
+    ] as const) {
+      for (const fields of [
+        { action: 'words.set', state: 'preparation', 'headline.en': 'Example words by hand' },
+        { action: 'hero.remove' },
+      ]) {
+        const body = new URLSearchParams({ ...fields, expected: await versionOf(season) });
+        expect((await post(cookie, seasonPage(season), body)).status).toBe(400);
+      }
+    }
+    const { rows } = await withClient(database.urls.admin, (client) =>
+      client.query('select * from season_state_text order by season_id, state'),
+    );
+    expect(rows).toEqual(before);
   });
 
   test('27. contact.set: a person who is no candidate is refused with the contact field', async () => {
@@ -1158,7 +1185,6 @@ describe('27. expected that is not the current version is 409', () => {
   const ACTIONS: [string, Record<string, string>, ((form: Form) => boolean) | undefined][] = [
     ['settings.save', { training_venue: 'Example Stale Hall' }, undefined],
     ['identity.save', { 'place.en': 'Example Stale Valley' }, undefined],
-    ['words.set', { 'headline.en': 'Example stale words' }, having('state', 'preparation')],
   ];
 
   for (const [action, changes, where] of ACTIONS) {
@@ -1186,6 +1212,27 @@ describe('27. expected that is not the current version is 409', () => {
       expect(controlOf(redrawn, 'expected').value).toBe(String(before.version));
     });
   }
+
+  // A season has one version for all of it, and the words of one state are nobody else's work but their own.
+  test('P1-22, 3.8. words of the opening drawn before the season changed are saved; before the same words changed, 409', async () => {
+    const page = openingPage(seasonB, 'preparation');
+    const mine = having('state', 'preparation');
+    const form = formFor((await view(ana, page)).body, 'words.set', mine);
+    const other = await submit(ana, datesPage(seasonB), 'settings.save', {
+      training_address: 'Example Street of the opening',
+    });
+    expect(other.answer.status).toBe(303);
+    const write = (words: string): Promise<Answer> =>
+      post(ana, targetOf(form, page), bodyOf(form, { 'headline.en': words }));
+    const first = await write('Example preparation words');
+    expect(first.status, roleText(first.body, 'alert')).toBe(303);
+    const second = await write('Example words of somebody else');
+    expect(second.status).toBe(409);
+    const words = await withClient(database.urls.admin, (client) => listWords(client, seasonB));
+    expect(words.find((row) => row.state === 'preparation')?.headline).toEqual({
+      en: 'Example preparation words',
+    });
+  });
 
   test('27. a version that is no number is refused and changes nothing', async () => {
     const before = await seasonRow(seasonB);
@@ -1221,7 +1268,6 @@ describe('27. after a change the answer is 303 to the page with ?done', () => {
   const ACTIONS: [string, Record<string, string>, ((form: Form) => boolean) | undefined][] = [
     ['settings.save', { training_venue: 'Example Done Hall' }, undefined],
     ['identity.save', { 'place.en': 'Example Done Valley' }, undefined],
-    ['words.set', { 'headline.en': 'Example preparation words' }, having('state', 'preparation')],
   ];
 
   for (const [action, changes, where] of ACTIONS) {
@@ -1817,15 +1863,11 @@ describe("a Coordinator of season A reaches A's pages and not B's", () => {
   });
 
   test("changes A from A's page: 303 with ?done", async () => {
-    const { answer } = await submit(
-      sam,
-      websitePage(SEASON_A),
-      'words.set',
-      { 'headline.en': 'Example preparation of A' },
-      having('state', 'preparation'),
-    );
+    const { answer } = await submit(sam, websitePage(SEASON_A), 'identity.save', {
+      'place.en': 'Example Valley of A',
+    });
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    expect(headerOf(answer, 'location')).toBe('/season/website?done=words.set');
+    expect(headerOf(answer, 'location')).toBe('/season/website?done=identity.save');
   });
 
   test("is refused B's pages, the list, new, the regions and the feature with 403 forbidden", async () => {
@@ -1852,7 +1894,7 @@ describe("a Coordinator of season A reaches A's pages and not B's", () => {
         { action: 'region.save', key: 'example-sam', 'name.en': 'Sam', position: '9' },
       ],
       [`${seasonPage(SEASON_A)}/feature`, { season: SEASON_A }],
-      [`${seasonPage(seasonB)}/hero`, { expected: version }],
+      [`/admin/pages/home/opening?season=${seasonB}`, { expected: version }],
     ] as const) {
       const answer = await post(sam, path, new URLSearchParams(body));
       expect(answer.status, `POST ${path}`).toBe(403);

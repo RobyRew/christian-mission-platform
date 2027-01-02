@@ -1,0 +1,152 @@
+---
+/**
+ * The questions of the page editor (docs/slices/P1-22.md, 3.8 and 3.1): before a page is published, now or on a day; a
+ * draft is thrown away; a part is removed; a version takes the place of a draft. One sheet, once, which names what it is
+ * about. A village or a team that is still a secret is named before a page that says it goes out.
+ */
+import { missingTranslations } from '@platform/content/blocks';
+import { type Locale, plural, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { countText } from '../applications/words.ts';
+import Question from '../panel/Question.astro';
+import { secretLines } from '../panel/secret-words.ts';
+import { faultText, languageInText, ORGANISATION_ZONE, utcText } from '../staff/words.ts';
+
+import { datesIn } from './hours.ts';
+import type { Website } from './load.ts';
+import { momentValue } from './moment.ts';
+import { pagePath } from './paths.ts';
+import type { Asked } from './post.ts';
+import { SCHEDULE_AT_ID } from './schedule.ts';
+import { editorHref, postHref, type View } from './view.ts';
+import { missingCounts, pageName, partName } from './words.ts';
+
+interface Props {
+  asked: Asked;
+  site: Website;
+  view: View;
+  locale: Locale;
+}
+
+const { asked, site, view, locale } = Astro.props;
+const t = translator(locale);
+const { page } = site;
+const { key, draft } = page;
+// A version that is put back is asked about over the versions; every other question over the page as it was.
+const under = asked.action === 'restore' ? view : { ...view, shows: undefined };
+const shared = {
+  action: postHref(pagePath(key), Astro.url, under),
+  back: editorHref(key, Astro.url, under),
+  locale,
+};
+const expected = ['expected', draft === null ? '' : String(draft.version)] as const;
+
+/** "Missing: 9 texts in Romanian, 19 in Spanish. Visitors read those in English." */
+function missingLine(): string[] {
+  const missing = missingCounts(missingTranslations(page.blocks));
+  const some = (['ro', 'es'] as const).filter((language) => missing[language] > 0);
+  if (some.length === 0) return [];
+  const list = some.map((language) =>
+    t(plural(locale, 'website.publish.missing', missing[language]), {
+      count: countText(locale, missing[language]),
+      language: languageInText(locale, language),
+    }),
+  );
+  const all = new Intl.ListFormat(locale, { type: 'conjunction' }).format(list);
+  return [t('website.publish.inEnglish', { texts: all })];
+}
+const day = asked.action === 'publish' ? asked.at : undefined;
+const secret = site.secrets.length > 0;
+const part =
+  asked.action === 'remove' ? page.blocks.find((block) => block.key === asked.block) : undefined;
+const version =
+  asked.action === 'restore'
+    ? site.versions?.find((each) => each.number === asked.number)
+    : undefined;
+---
+
+{asked.action === 'publish' && draft !== null && (
+  <Question
+    {...shared}
+    title={t('website.publish.title', { page: pageName(t, key) })}
+    lines={[...secretLines(t, locale, site.secrets), ...missingLine()]}
+    does={t('content.button.publish')}
+    keeps={secret ? t('secretWords.change') : undefined}
+    fields={[['action', 'publish'], expected]}
+  >
+    <div class="wb-when">
+      <ChoiceChips
+        type="radio"
+        name="when"
+        legend={t('website.publish.when')}
+        options={[
+          { value: 'now', label: t('website.publish.now'), checked: day === undefined },
+          { value: 'day', label: t('website.publish.day'), checked: day !== undefined },
+        ]}
+      />
+      <div class="se-field wb-later">
+        <label class="se-label" for={SCHEDULE_AT_ID}>
+          {t('website.publish.at')}
+        </label>
+        <input
+          id={SCHEDULE_AT_ID}
+          name="at"
+          type="datetime-local"
+          value={
+            day?.value ??
+            (page.schedule === null ? undefined : momentValue(page.schedule.publishAt))
+          }
+          data-at={day === undefined ? page.schedule?.publishAt.toISOString() : undefined}
+          aria-invalid={day === undefined ? undefined : 'true'}
+          aria-describedby={day === undefined ? 'schedule-zone' : 'schedule-fault schedule-zone'}
+        />
+        <input type="hidden" name="zone" value={ORGANISATION_ZONE} data-own-zone />
+        {day !== undefined && (
+          <p class="se-fault" id="schedule-fault">
+            {faultText(t, 'content', day.fault)}
+          </p>
+        )}
+        <p class="se-hint" id="schedule-zone">
+          {t('campaign.send.zone', { zone: ORGANISATION_ZONE })}
+        </p>
+      </div>
+    </div>
+  </Question>
+)}
+{asked.action === 'discard' && (
+  <Question
+    {...shared}
+    title={t('website.discard.title')}
+    lines={[t('website.discard.line'), t('panel.question.final')]}
+    does={t('website.discard.button')}
+    kind="danger"
+    keeps={t('website.restore.keep')}
+    fields={[['action', 'discard'], expected]}
+  />
+)}
+{asked.action === 'remove' && part !== undefined && (
+  <Question
+    {...shared}
+    title={t('website.remove.title', { part: partName(t, part, locale) })}
+    lines={[t('website.untilPublished')]}
+    does={t('content.button.remove')}
+    kind="danger"
+    fields={[['action', 'remove'], expected, ['block', part.key]]}
+  />
+)}
+{asked.action === 'restore' && version !== undefined && draft !== null && (
+  <div data-dates={datesIn([version.at, draft.updatedAt].map((at) => [utcText(locale, at), at]))}>
+    <Question
+      {...shared}
+      title={t('website.restore.title', { date: utcText(locale, version.at) })}
+      lines={[
+        t('website.restore.line', { date: utcText(locale, draft.updatedAt) }),
+        t('website.untilPublished'),
+      ]}
+      does={t('website.restore.do')}
+      keeps={t('website.restore.keep')}
+      fields={[['action', 'restore'], expected, ['number', String(version.number)]]}
+    />
+  </div>
+)}

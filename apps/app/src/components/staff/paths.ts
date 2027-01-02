@@ -53,7 +53,7 @@ export const inOffice = (path: string): boolean =>
   // Not what stands under it: the links of a person's own calendar are of no season.
   path === '/calendar' ||
   // The choice of one's own notices keeps an address under `/settings`, for the emails that name it.
-  /^\/(?:admin|people|everyone|teams|messages|money|materials|season|calendar\/tasks|settings(?!\/notifications))(\/|$)/.test(
+  /^\/(?:admin|people|everyone|teams|messages|money|materials|website|season|calendar\/tasks|settings(?!\/notifications))(\/|$)/.test(
     path,
   );
 

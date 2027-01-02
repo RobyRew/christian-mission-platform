@@ -1,0 +1,23 @@
+---
+/**
+ * A page of the site in its editor (docs/slices/P1-23.md, section 4 and picture 35), behind `content.manage` for the
+ * organisation: the page as visitors see it, the fields of the part that is open and the list of the pages. What is open
+ * stands in the address (src/components/page-editor/view.ts). Its forms post to `/admin/pages/<key>` and the addresses
+ * under it; nothing is posted here.
+ */
+import EditorScreen from '../../../components/page-editor/EditorScreen.astro';
+import NoPage from '../../../components/page-editor/NoPage.astro';
+import { keyOf, readWebsite } from '../../../components/page-editor/read.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { locale } = staffRequest(Astro);
+const read = await readWebsite(Astro, keyOf(Astro));
+---
+
+{read.site === undefined ? (
+  <NoPage refusal={read.refusal} locale={locale} />
+) : (
+  <EditorScreen site={read.site} locale={locale} />
+)}

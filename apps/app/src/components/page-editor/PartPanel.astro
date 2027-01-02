@@ -1,0 +1,195 @@
+---
+/**
+ * The fields of the part that is open (docs/slices/P1-23.md, picture 35), at the right of the page: its name, the
+ * languages, its fields in the language that is written, and at its foot what moves it and takes it out.
+ *
+ * It saves as somebody types (./typing.ts), so its button is drawn only where no script runs and on a page that waits for
+ * its publishing hour: a save takes that hour away, which is said before the first word, and then nobody's pause in
+ * typing may be the press that does it.
+ */
+import { type Block, missingTranslations, type PageKey } from '@platform/content/blocks';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Enter from '../makers/Enter.astro';
+import Action from '../panel/Action.astro';
+
+import { baseOf } from './base.ts';
+import type { Card } from './canvas-cards.ts';
+import Clash from './Clash.astro';
+import { differingFields } from './clash.ts';
+import { BLOCK_FIELDS, controlId } from './fields.ts';
+import Fields from './Fields.astro';
+import { blockValues, picturePaths } from './form.ts';
+import Languages from './Languages.astro';
+import type { EditorPage } from './load.ts';
+import { pagePath, savePath, uploadPath } from './paths.ts';
+import type { Answer } from './post.ts';
+import { faultsOfBlock } from './refusal.ts';
+import { hiddenFields, shownFields } from './shown.ts';
+import { editorHref, postHref, type View } from './view.ts';
+import { partName } from './words.ts';
+
+interface Props {
+  page: EditorPage;
+  block: Block;
+  /** The cards of the page, for the places a part can be moved to. */
+  cards: readonly Card[];
+  answer: Answer;
+  view: View;
+  locale: Locale;
+  /** Drawn inside another panel, which has a name and the languages already. */
+  within?: boolean;
+}
+
+const { page, block, cards, answer, view, locale, within = false } = Astro.props;
+const t = translator(locale);
+const key: PageKey = page.key;
+const specs = BLOCK_FIELDS[block.type];
+const posted = answer.posted?.block === block.key ? answer.posted : undefined;
+const values = posted?.values ?? blockValues(block);
+const faults = faultsOfBlock(answer.refusal, block.key);
+const shown = shownFields(specs, values, view.text);
+const untranslated = missingTranslations([block]);
+const hidden = hiddenFields(specs, values, shown);
+const uploads = new Map(
+  picturePaths(block).map((path) => [path, `${controlId(block.key, path)}-upload`]),
+);
+const expected = page.draft === null ? '' : String(page.draft.version);
+const base = baseOf(block);
+const waits = page.schedule?.holds === true;
+const clash = posted?.theirs !== undefined;
+const self = postHref(pagePath(key), Astro.url, view);
+const back = editorHref(key, Astro.url, { text: view.text, season: view.season });
+const first = untranslated.find((each) => each.locale === view.text);
+
+// The parts a part can change places with: the neighbours on the page that move themselves.
+const movable = cards.filter((card) => card.moves);
+const at = movable.findIndex((card) => card.part === block.key);
+const [before, after] = at < 0 ? [] : [movable[at - 1], movable[at + 1]];
+const moves = [
+  before === undefined
+    ? undefined
+    : ({ card: before, side: 'before', icon: 'chevronUp', label: 'content.button.up' } as const),
+  after === undefined
+    ? undefined
+    : ({ card: after, side: 'after', icon: 'chevronDown', label: 'content.button.down' } as const),
+].filter((move) => move !== undefined);
+---
+
+{!within && (
+  <div class="wb-head">
+    <h2 id="panel-title" tabindex="-1">
+      {partName(t, block, locale)}
+    </h2>
+    <a
+      class="wb-close"
+      href={back}
+      aria-label={t('website.allParts')}
+      title={t('website.allParts')}
+    >
+      <Icon name="x" size={20} />
+    </a>
+  </div>
+)}
+{!within && <Languages page={key} blocks={page.blocks} view={view} locale={locale} />}
+{clash && posted?.theirs !== undefined ? (
+  <Clash
+    differing={differingFields(t, block.type, values, posted.theirs)}
+    action={self}
+    fields={[
+      ['action', 'save'],
+      ['keep', 'yours'],
+      ['expected', expected],
+      ['base', baseOf(posted.theirs)],
+      ['block', block.key],
+      ...hiddenFields(specs, values, new Set()),
+    ]}
+    theirs={editorHref(key, Astro.url, view)}
+    locale={locale}
+  />
+) : (
+  <>
+    <form
+      method="post"
+      action={self}
+      class="wb-fields"
+      id="fields"
+      aria-labelledby="panel-title"
+      data-typing={savePath(key)}
+      data-waits={waits ? '' : undefined}
+      data-unsaved={posted === undefined ? undefined : ''}
+    >
+      <input type="hidden" name="action" value="save" />
+      <input type="hidden" name="expected" value={expected} />
+      <input type="hidden" name="base" value={base} />
+      <input type="hidden" name="block" value={block.key} />
+      <Enter />
+      {/* A part takes ten, and Home draws five of all its parts together. */}
+      {key === 'home' && block.type === 'questions' && (
+        <p class="se-hint">{t('content.hint.homeQuestions')}</p>
+      )}
+      <Fields
+        specs={specs}
+        parent=""
+        block={block.key}
+        values={values}
+        faults={faults}
+        assets={page.assets}
+        routes={page.routes}
+        locale={locale}
+        text={view.text}
+        shown={shown}
+        uploadForm={(path: string) => uploads.get(path)}
+        untranslated={untranslated}
+        opens={first?.field}
+      />
+      {hidden.map(([name, value]) => (
+        <input type="hidden" name={name} value={value} />
+      ))}
+      {view.text !== 'en' && shown.size === 0 && <p class="se-hint">{t('website.englishFirst')}</p>}
+      <div class="wb-save">
+        <p class="wb-told" data-told />
+        <Action>{t('content.button.save')}</Action>
+      </div>
+    </form>
+    {[...uploads].map(([path, id]) => (
+      <form
+        id={id}
+        method="post"
+        action={postHref(uploadPath(key), Astro.url, view)}
+        enctype="multipart/form-data"
+        class="pe-upload"
+      >
+        <input type="hidden" name="block" value={block.key} />
+        <input type="hidden" name="field" value={path} />
+        <input type="hidden" name="expected" value={expected} />
+        <input type="hidden" name="base" value={base} />
+      </form>
+    ))}
+    {view.text === 'en' && (
+      <div class="wb-part-tools">
+        {moves.map(({ card, side, icon, label }) => (
+          <form method="post" action={self}>
+            <input type="hidden" name="action" value="place" />
+            <input type="hidden" name="expected" value={expected} />
+            <input type="hidden" name="block" value={block.key} />
+            <input type="hidden" name="beside" value={card.part} />
+            <input type="hidden" name="side" value={side} />
+            <Action kind="quiet" icon={icon}>
+              {t(label)}
+            </Action>
+          </form>
+        ))}
+        <form method="post" action={self}>
+          <input type="hidden" name="action" value="remove" />
+          <input type="hidden" name="expected" value={expected} />
+          <input type="hidden" name="block" value={block.key} />
+          <Action kind="quiet" icon="trash">
+            {t('content.button.remove')}
+          </Action>
+        </form>
+      </div>
+    )}
+  </>
+)}

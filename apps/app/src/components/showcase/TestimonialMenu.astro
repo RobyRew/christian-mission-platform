@@ -1,0 +1,54 @@
+---
+/**
+ * The three dots of a testimonial: to delete it, while it is not on the site, behind the question the server asks; and
+ * under it what is seldom asked: who wrote it down, and when it went on the site. The list is the browser's own popover.
+ */
+import type { Testimonial } from '@platform/showcase/testimonials';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { dayText } from './words.ts';
+
+interface Props {
+  testimonial: Testimonial;
+  action: string;
+  locale: Locale;
+}
+
+const { testimonial, action, locale } = Astro.props;
+const t = translator(locale);
+const MENU_ID = 'testimonial-more';
+---
+
+<div class="in-rare">
+  <button type="button" class="in-dots" popovertarget={MENU_ID} aria-label={t('panel.page.more')}>
+    <Icon name="more" size={18} />
+  </button>
+  <div
+    class="pn-menu pk-options in-menu"
+    id={MENU_ID}
+    popover="auto"
+    aria-label={t('panel.page.more')}
+  >
+    {testimonial.status !== 'published' && (
+      <form method="post" action={action}>
+        <input type="hidden" name="expected" value={String(testimonial.version)} />
+        <button type="submit" class="pn-menu-row" name="action" value="testimonial.delete">
+          <span>{t('showcase.button.delete')}</span>
+        </button>
+      </form>
+    )}
+    <dl class="in-facts">
+      <div>
+        <dt>{t('showcase.field.author')}</dt>
+        <dd>{t(testimonial.fromAuthor ? 'showcase.fromAuthor' : 'showcase.fromStaff')}</dd>
+      </div>
+      {testimonial.publishedAt !== null && (
+        <div>
+          <dt>{t('showcase.field.publishedAt')}</dt>
+          <dd>{dayText(locale, testimonial.publishedAt)}</dd>
+        </div>
+      )}
+    </dl>
+  </div>
+</div>

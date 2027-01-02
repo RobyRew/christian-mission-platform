@@ -10,6 +10,8 @@ export interface Waits {
   organisation: number;
   /** The messages to answer among them, which the frame says beside Messages. */
   messages?: number;
+  /** The testimonials that wait for a decision, which the frame says beside their view of Website. */
+  testimonials?: number;
   /** The expenses to review and the contributions to come, by season, which the frame says beside the views of Money. */
   money?: MoneyWaits;
 }

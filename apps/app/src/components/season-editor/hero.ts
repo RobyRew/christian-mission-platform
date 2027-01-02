@@ -1,6 +1,7 @@
 /**
- * The hero picture of a season (docs/slices/P1-01.md, part 2, rulings 27 and 28; decision 16): `POST` only,
- * under `seasons.manage` for the season of the address. Two forms post here.
+ * The hero picture of a season: its upload, and the use of a picture that was uploaded to a public season. Posted by the
+ * home page's opening, which whoever edits the pages writes (`/admin/pages/[key]/opening`, `content.manage`;
+ * docs/slices/P1-22.md, section 7, question 3). Nothing else of a season is written here.
  *
  * - An upload, `multipart/form-data` with the file in `file` and `expected`: refused with 413 before a
  *   byte is read when it has no `Content-Length` or one above the cap, and with 429 beyond 30 uploads per
@@ -26,9 +27,9 @@
  * taken from the pool outside any transaction, and each transaction of the season is one `asStaff`. One
  * connection is held at a time: a request never waits for a second connection while it holds a first.
  */
-import type { APIContext, APIRoute } from 'astro';
+import type { APIContext } from 'astro';
 import type { Actor } from '@platform/core/access/authorize';
-import { normalId } from '@platform/core/access/scopes';
+import type { PermissionKey } from '@platform/core/access/catalogue';
 import { createLogger } from '@platform/core/log';
 import { PUBLIC_STATES } from '@platform/core/season/states';
 import { lockPublicUseShared } from '@platform/content/publish';
@@ -45,12 +46,9 @@ import { SeasonError } from '@platform/season/errors';
 import { getSeason, type Season, setHeroAsset } from '@platform/season/store';
 import type pg from 'pg';
 
-import { withdrawIfUnused } from '../../../../components/season-editor/media.ts';
-import { WEBSITE_PATH } from '../../../../components/season-editor/paths.ts';
-import { withQuery } from '../../../../components/staff/paths.ts';
-import { failureFields } from '../../../../database.ts';
-import { asStaff, FormRefusal, readForm, seeOther } from '../../../../staff.ts';
-import { appStores } from '../../../../stores.ts';
+import { failureFields } from '../../database.ts';
+import { asStaff, FormRefusal, readForm, seeOther } from '../../staff.ts';
+import { appStores } from '../../stores.ts';
 import {
   acceptImage,
   capUpload,
@@ -61,15 +59,19 @@ import {
   takeUpload,
   UploadRefusal,
   uploadVersion,
-} from '../../../../upload.ts';
+} from '../../upload.ts';
 
-export const prerender = false;
+import { withdrawIfUnused } from './media.ts';
 
-/** The route's pattern, the only name of the route a log line carries. */
-const ROUTE = '/admin/seasons/[season]/hero';
-
-/** The permission this route's guard passed, which every transaction of it acts with. */
-const PERMISSION = 'seasons.manage';
+/** What a route gives: who it let in, and where its answer leads. */
+export interface HeroRoute {
+  /** The route's pattern, the only name of the route a log line carries. */
+  route: string;
+  /** The permission the route's guard passed, which every transaction acts with. */
+  permission: PermissionKey;
+  /** The address of the page with the outcome in its query. */
+  back: (query: Readonly<Record<string, string>>) => string;
+}
 
 const log = createLogger({ service: 'app' });
 
@@ -97,25 +99,21 @@ interface HeroOutcome {
 }
 
 /**
- * Runs `work` in one transaction of `asStaff` with `seasons.manage`, on a connection of the driver: the
+ * Runs `work` in one transaction of `asStaff` with the permission of the route, on a connection of the driver: the
  * functions of `@platform/media` and `@platform/content` that run inside it take such a connection.
  */
 function inSeasons<T>(
   pool: pg.Pool,
   actor: Actor,
+  from: HeroRoute,
   work: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
-  return asStaff(pool, actor, PERMISSION, work);
+  return asStaff(pool, actor, from.permission, work);
 }
 
 /** Whether a season in this state is shown on the public site. */
 function isPublic(season: Season): boolean {
   return PUBLIC_STATES.includes(season.state);
-}
-
-/** The editor's path with the outcome in its query, and the language of the request when it named one. */
-function editorPath(context: APIContext, season: string, query: Record<string, string>): string {
-  return withQuery(WEBSITE_PATH, context.url, { season, ...query });
 }
 
 /** The answer after a post (ruling 26): 303 to `path`, which the middleware writes from `seeOther`. */
@@ -155,7 +153,7 @@ function codeOf(error: unknown): HeroErrorCode {
  */
 async function answered(
   context: APIContext,
-  season: string,
+  from: HeroRoute,
   work: () => Promise<HeroOutcome>,
 ): Promise<Response> {
   let outcome: HeroOutcome;
@@ -165,13 +163,13 @@ async function answered(
     if (error instanceof UploadError && error.code === 'too_large') return plainRefusal(413);
     const code = codeOf(error);
     if (code === 'failed' && !(error instanceof HeroRefusal)) {
-      log.error('hero action failed', { route: ROUTE, ...failureFields(error) });
+      log.error('hero action failed', { route: from.route, ...failureFields(error) });
     }
-    return redirect(context, editorPath(context, season, { error: `hero.${code}` }));
+    return redirect(context, from.back({ error: `hero.${code}` }));
   }
   const query: Record<string, string> = { done: outcome.done };
   if (outcome.asset !== undefined) query['asset'] = outcome.asset;
-  return redirect(context, editorPath(context, season, query));
+  return redirect(context, from.back(query));
 }
 
 /** The season of `id` read in a transaction of the actor: `not_found` without it, `stale` at another version. */
@@ -222,7 +220,12 @@ async function stillPublic(client: MediaClient, id: string): Promise<boolean> {
  * logged. After the hero is set, the one it replaced is withdrawn when nothing else in public use names it
  * (ruling 45): a draft's hero is private, but an archived season's may have been left public.
  */
-async function upload(context: APIContext, actor: Actor, season: string): Promise<Response> {
+async function upload(
+  context: APIContext,
+  actor: Actor,
+  season: string,
+  from: HeroRoute,
+): Promise<Response> {
   const capped = capUpload(context.request);
   if (capped !== null) return capped;
   const limited = takeUpload(actor.person);
@@ -238,19 +241,19 @@ async function upload(context: APIContext, actor: Actor, season: string): Promis
   const file = form.get('file');
   const { pool } = context.locals.services();
 
-  return answered(context, season, async () => {
+  return answered(context, from, async () => {
     if (expected === undefined) throw new HeroRefusal('stale');
     if (file === null || typeof file === 'string' || file.size === 0) {
       throw new HeroRefusal('type');
     }
-    const read = await inSeasons(pool, actor, (client) => seasonAt(client, season, expected));
+    const read = await inSeasons(pool, actor, from, (client) => seasonAt(client, season, expected));
     const stores = appStores();
     const stored = await onConnection(pool, (client) =>
       acceptImage({ client, stores, file, name: file.name, uploadedBy: actor.person }),
     );
     if (isPublic(read)) return { done: 'hero.stored', asset: stored.id };
     try {
-      await inSeasons(pool, actor, (client) =>
+      await inSeasons(pool, actor, from, (client) =>
         // The alternative text is kept: it was written by a person in three languages, and the editor
         // shows it beside the new picture to be changed there (`hero.alt`).
         setHeroAsset(client, { season, asset: stored.id, alt: read.hero?.alt ?? null, expected }),
@@ -259,7 +262,7 @@ async function upload(context: APIContext, actor: Actor, season: string): Promis
       await onConnection(pool, (client) => deleteAsset({ client, stores, id: stored.id })).catch(
         (deletion: unknown) => {
           log.warn('upload not deleted', {
-            route: ROUTE,
+            route: from.route,
             asset: stored.id,
             ...failureFields(deletion),
           });
@@ -285,7 +288,12 @@ async function upload(context: APIContext, actor: Actor, season: string): Promis
  * (ruling 45). When the transaction fails, the asset this call made public is withdrawn again under the
  * same question.
  */
-async function use(context: APIContext, actor: Actor, season: string): Promise<Response> {
+async function use(
+  context: APIContext,
+  actor: Actor,
+  season: string,
+  from: HeroRoute,
+): Promise<Response> {
   let form: URLSearchParams;
   try {
     form = await readForm(context.request);
@@ -298,11 +306,11 @@ async function use(context: APIContext, actor: Actor, season: string): Promise<R
   const given = form.get('asset') ?? '';
   const { pool } = context.locals.services();
 
-  return answered(context, season, async () => {
+  return answered(context, from, async () => {
     if (expected === undefined) throw new HeroRefusal('stale');
     if (!isAssetId(given)) throw new HeroRefusal('not_found');
     const id = given.toLowerCase();
-    const read = await inSeasons(pool, actor, async (client) => {
+    const read = await inSeasons(pool, actor, from, async (client) => {
       const found = await seasonAt(client, season, expected);
       const asset = usable(await getAsset(client, id), actor.person);
       return { season: found, asset };
@@ -317,7 +325,7 @@ async function use(context: APIContext, actor: Actor, season: string): Promise<R
         await onConnection(pool, (client) => publishAsset({ client, stores, id }));
         published.push(id);
       }
-      replaced = await inSeasons(pool, actor, async (client) => {
+      replaced = await inSeasons(pool, actor, from, async (client) => {
         if (makePublic) {
           await lockPublicUseShared(client);
           if (!(await stillPublic(client, id))) throw new HeroRefusal('stale');
@@ -339,14 +347,15 @@ async function use(context: APIContext, actor: Actor, season: string): Promise<R
   });
 }
 
-export const POST = (async (context) => {
-  const { actor } = context.locals.access;
-  if (actor === undefined) throw new Error('The hero route was reached without an actor');
-  // The guard answered 404 for an address that names no season; this reads it in the same form.
-  const season = normalId(context.params['season'] ?? '');
-  if (season === undefined) return new Response(null, { status: 404 });
+/** Answers a post of either form for `season`; 415 for a body of another type. */
+export function answerHero(
+  context: APIContext,
+  actor: Actor,
+  season: string,
+  from: HeroRoute,
+): Promise<Response> {
   const type = mediaTypeOf(context.request);
-  if (type === 'multipart/form-data') return upload(context, actor, season);
-  if (type === 'application/x-www-form-urlencoded') return use(context, actor, season);
-  return plainRefusal(415);
-}) satisfies APIRoute;
+  if (type === 'multipart/form-data') return upload(context, actor, season, from);
+  if (type === 'application/x-www-form-urlencoded') return use(context, actor, season, from);
+  return Promise.resolve(plainRefusal(415));
+}

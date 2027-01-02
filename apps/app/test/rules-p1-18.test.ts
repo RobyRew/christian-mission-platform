@@ -176,25 +176,26 @@ describe('backOf', () => {
 describe('setTabs', () => {
   const page = { key: 'home' };
 
-  test('takes the tabs of the nearest set in the chain, the page that holds it marked', () => {
-    const tabs = setTabs(contextOf(DIRECTOR, '/admin/pages/[key]/history', page));
-    expect(tabs.length).toBeGreaterThan(1);
-    expect(tabs.filter((tab) => tab.current).map((tab) => tab.pattern)).toEqual([
+  // The preview and the versions of a page were tabs of its record until the page stood in its editor
+  // (docs/slices/P1-23.md, section 4); their addresses lead on to it.
+  test('a page of the site is one page: it has no tabs, and neither have the addresses that lead on to it', () => {
+    for (const pattern of [
+      '/website',
+      '/website/[key]',
+      '/admin/pages',
+      '/admin/pages/[key]',
+      '/admin/pages/[key]/preview',
       '/admin/pages/[key]/history',
-    ]);
-    // A page of no set has none, and every member of a set has the same tabs.
-    expect(setTabs(contextOf(DIRECTOR, '/admin/pages'))).toEqual([]);
-    const first = setTabs(contextOf(DIRECTOR, '/admin/pages/[key]', page));
-    expect(first.map((tab) => tab.pattern)).toEqual(tabs.map((tab) => tab.pattern));
+    ])
+      expect(setTabs(contextOf(DIRECTOR, pattern, page)), pattern).toEqual([]);
   });
 
   test('draws none for a set of one tab', () => {
-    // The set of an application holds one page: its one tab is not drawn, where the set of a public page is.
+    // The set of an application holds one page, and its one tab is not drawn.
     const one = setTabs(
       contextOf(DIRECTOR, '/people/[application]', { application: PLACES.seasonA }),
     );
     expect(one).toEqual([]);
-    expect(setTabs(contextOf(DIRECTOR, '/admin/pages/[key]', page)).length).toBeGreaterThan(1);
   });
 });
 

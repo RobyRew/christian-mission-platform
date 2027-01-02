@@ -4,10 +4,9 @@
  * sheet with three answers. "Don't save" gives the part back as it was drawn and goes on, "Keep writing" stays, and the
  * orange button is the part's own: it saves, and the page goes on from there.
  *
- * Drawn once, by the first block, as a template: only a script can know that something was typed, so without one the
- * page holds no sheet, and each open block says instead that it is saved before another is opened (BlockCard.astro).
- * ./leaving.ts puts it on the page, names the part in its title and opens it. `data-no-answer` holds what that script
- * says beside Save when the server cannot be reached and nothing was sent.
+ * A part is saved as it is typed, so it is asked where that cannot be: the words of a season, which visitors read at
+ * once, a page that waits for its publishing hour, and a server that does not answer. It is drawn as a template: only a
+ * script can know that something was typed. ./typing.ts puts it on the page, names the part in its title and opens it.
  */
 import { type Locale, translator } from '@platform/i18n';
 
@@ -23,7 +22,7 @@ const t = translator(locale);
 ---
 
 <template data-leaving>
-  <div class="pe-leave" data-no-answer={t('complete.noAnswer')}>
+  <div class="pe-leave">
     <Question
       id="leave-title"
       folded="leave"
@@ -39,9 +38,3 @@ const t = translator(locale);
     </Question>
   </div>
 </template>
-
-<script>
-  import { startLeaving } from './leaving.ts';
-
-  startLeaving(document);
-</script>

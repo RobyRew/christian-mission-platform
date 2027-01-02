@@ -1,0 +1,67 @@
+---
+/**
+ * The card a part of the page lies on in the editor's frame: the part as the site draws it, or what is said in its place
+ * when nothing of it is drawn, and over both the link that opens it. A version that is looked at has no link.
+ */
+import { slotMarkup } from '@platform/ui/slot';
+
+import { drawsNothing } from './canvas-cards.ts';
+
+interface Props {
+  id: string;
+  /** The part's name, in the language of the editor. */
+  name: string;
+  lang: string;
+  /** What a card says that shows no words of its own, in place of them. */
+  says?: string | undefined;
+  /** What is said of a part that draws nothing. */
+  empty: string;
+  /** Where a press leads; nothing for what nobody writes. */
+  href?: string | undefined;
+  open?: boolean;
+  moves?: boolean;
+}
+
+const { id, name, lang, says, empty, href, open = false, moves = false } = Astro.props;
+const body = says === undefined ? ((await slotMarkup(Astro.slots, 'default')) ?? '') : '';
+const nothing = says === undefined && drawsNothing(body);
+/** The six dots of ../panel/Grip.astro. */
+const DOTS = [9, 15].flatMap((x) => [6, 12, 18].map((y) => ({ x, y })));
+---
+
+{/* eslint-disable astro/no-set-html-directive -- the component's own slot, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
+<div
+  id={`card-${id}`}
+  class:list={['cv-part', moves && 'cv-part--moves']}
+  data-part={id}
+  data-open={open ? '' : undefined}
+  data-moves={moves ? '' : undefined}
+>
+  {moves && (
+    <span class="cv-grip" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+        {DOTS.map(({ x, y }) => (
+          <circle cx={x} cy={y} r="1.5" />
+        ))}
+      </svg>
+    </span>
+  )}
+  {says !== undefined || nothing ? (
+    <div lang={lang}>
+      <p class="cv-name">{name}</p>
+      <p class={nothing ? 'cv-empty' : 'cv-filled'}>{says ?? empty}</p>
+    </div>
+  ) : (
+    <div inert set:html={body} />
+  )}
+  {href !== undefined && (
+    <a
+      class="cv-press"
+      href={href}
+      target="_top"
+      lang={lang}
+      aria-label={name}
+      aria-current={open ? 'true' : undefined}
+    ></a>
+  )}
+</div>

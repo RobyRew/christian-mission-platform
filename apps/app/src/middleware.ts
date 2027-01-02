@@ -107,6 +107,8 @@ function settingsOf(): AppSettings {
 
 let policyMade: ReturnType<typeof answerPolicy> | undefined;
 let formPolicyMade: ReturnType<typeof answerPolicy> | undefined;
+let editorPolicyMade: ReturnType<typeof answerPolicy> | undefined;
+let canvasPolicyMade: ReturnType<typeof answerPolicy> | undefined;
 
 /**
  * The pages that draw the bot check's widget (docs/slices/P1-19.md, rule 4), whose policy alone names the
@@ -115,13 +117,29 @@ let formPolicyMade: ReturnType<typeof answerPolicy> | undefined;
 const BOT_CHECKED: ReadonlySet<string> = new Set(['/apply/[season]', '/applications']);
 
 /**
+ * The pages that show a page of the site as visitors see it in a frame (docs/slices/P1-23.md, section 4, Website): the
+ * place Website, and the two addresses its forms post to, which draw it again when they refuse one.
+ */
+const EDITOR: ReadonlySet<string> = new Set([
+  '/website',
+  '/website/[key]',
+  '/admin/pages/[key]',
+  '/admin/pages/[key]/opening',
+]);
+
+/** The page in that frame, the only one this service lets itself frame (docs/hardening.md, "The page in our own frame"). */
+const CANVAS = '/admin/pages/[key]/canvas';
+
+/**
  * The policy an answer leaves with, from the one it came back with, its content type, its status and
  * whether it has a body; `null` leaves the answer's header as it is. The same options for every answer of
- * this process, but the bot check's origin, which the pages of `BOT_CHECKED` name beside them. The public site's
+ * this process, but the bot check's origin, which the pages of `BOT_CHECKED` name beside them, and the frame of the page
+ * editor: a page of `EDITOR` may show one of this service, and the canvas may be shown, when it was drawn. What answers
+ * in its place, a refusal or the way to the door, is framed by nobody. The public site's
  * origin is still named in `form-action` (decision 27): a sign-out ended there before it ended at `/`
  * (docs/slices/P1-23.md, section 2).
  */
-function policyOf(pattern: string): ReturnType<typeof answerPolicy> {
+function policyOf(pattern: string, status: number): ReturnType<typeof answerPolicy> {
   const settings = settingsOf();
   const options: PolicyOptions = {
     service: 'app',
@@ -132,6 +150,14 @@ function policyOf(pattern: string): ReturnType<typeof answerPolicy> {
   if (settings.botCheck !== undefined && BOT_CHECKED.has(pattern)) {
     formPolicyMade ??= answerPolicy({ ...options, botCheckOrigin: settings.botCheck.origin });
     return formPolicyMade;
+  }
+  if (EDITOR.has(pattern)) {
+    editorPolicyMade ??= answerPolicy({ ...options, framesOwn: true });
+    return editorPolicyMade;
+  }
+  if (pattern === CANVAS && status === 200) {
+    canvasPolicyMade ??= answerPolicy({ ...options, framedByOwn: true });
+    return canvasPolicyMade;
   }
   policyMade ??= answerPolicy(options);
   return policyMade;
@@ -212,7 +238,10 @@ const requestIds = defineMiddleware(async (context, next) => {
  */
 const policy = defineMiddleware(async (context, next) => {
   const response = await next();
-  const decided = policyOf(context.routePattern)({
+  const decided = policyOf(
+    context.routePattern,
+    response.status,
+  )({
     policy: response.headers.get('Content-Security-Policy'),
     contentType: response.headers.get('Content-Type'),
     status: response.status,
