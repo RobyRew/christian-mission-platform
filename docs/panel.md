@@ -161,7 +161,7 @@ Every component is in `apps/app/src/components/panel/`. Import each by its file:
 | `Section`      | `title`, `id`, `description?`, `level?`, `class?`; slots: default, `actions`.                                                                                                                                                                                                                                                                                                           | A titled group of cards, a list, a table or tiles.                                                                                                                                                                                                                                                                                                                                                  |
 | `Table`        | `caption`, `captionHidden?`, `columns` (`{ label, numeric?, hidden? }[]`), `class?`; slot: `Row`s.                                                                                                                                                                                                                                                                                      | A list of records. Its header stays at the top on a wide screen; below 768 px it is one surface of rows, and a row whose name is a link is opened by a tap anywhere on it.                                                                                                                                                                                                                          |
 | `Row`          | `class?`; slot: `Cell`s.                                                                                                                                                                                                                                                                                                                                                                | One record of a Table.                                                                                                                                                                                                                                                                                                                                                                              |
-| `Cell`         | `label` (the column's name, at the start of the cell's line on a phone), `head?` (the row's header), `id?`, `numeric?`, `actions?` (the row's buttons, without a name), `phone?`: `line` (name and value on one line, the default), `sub` (joined under the row's name: "Moldova · Example City"), `end` (at the end of the name's line: an amount, a state), `hide`; `class?`.         | One value of a record. An empty value or a dash is not drawn on a phone. A list a person scans gives most of its cells `sub`, `end` or `hide`. A Badge in the `head` cell stands after the name where there is room.                                                                                                                                                                                |
+| `Cell`         | `label` (the column's name, at the start of the cell's line on a phone), `head?` (the row's header), `id?`, `numeric?`, `actions?` (the row's buttons, without a name), `phone?`: `line` (name and value on one line, the default), `sub` (joined under the row's name: "Moldova, Example City"), `end` (at the end of the name's line: an amount, a state), `hide`; `class?`.          | One value of a record. An empty value or a dash is not drawn on a phone. A list a person scans gives most of its cells `sub`, `end` or `hide`. A Badge in the `head` cell stands after the name where there is room.                                                                                                                                                                                |
 | `List`         | `label?`, `id?`, `level?` (2 or 3 makes the label a heading), `footer?`, `class?`; slot: `ListRow`s.                                                                                                                                                                                                                                                                                    | An inset grouped list, as a phone's settings: links to other pages, or rows of facts.                                                                                                                                                                                                                                                                                                               |
 | `ListRow`      | `label`, `href?` (the row is a link with a chevron), `description?`, `detail?` (a value at the end, or under the name when it does not fit there whole), `icon?`, `badge?` (a count, or with `tone?` a word of state), `unread?` (a dot and bold words), `current?`, `lang?`; slots: default, controls at the end of a row without `href`; `end`, controls beside a row that is a link. | One row of a List; 44 points high at least.                                                                                                                                                                                                                                                                                                                                                         |
 | `Toolbar`      | `locale`, `id?` (the sheet's id, unique on the page), `filtersLabel?`; slots: `filters`, `actions`.                                                                                                                                                                                                                                                                                     | The filters and actions of a list. On a phone a button opens the filters in a sheet from the bottom (a popover: no script).                                                                                                                                                                                                                                                                         |
@@ -207,8 +207,9 @@ is sent, and nothing that a button of the page does not do. All of them are draw
 `test/support/parts/Parts.astro`, which `tests/e2e/specs/complete.spec.ts` opens in a browser.
 
 - `Complete` goes round one `<select>` or one text field: `locale`, `source?` (a route that answers in JSON; without it
-  the choices of the select), `add?` (`{ name, text? }`, the last row, which posts what was typed under that name),
-  `icon?`, `placeholder?`, `inline?` (for a sheet), `label?`. A choice may carry `data-detail` and `data-initials`.
+  the choices of the select), `add?` (`{ name, text?, typed? }`, the last row, which posts what was typed under that
+  name; `typed` is what a refused post had there, and the field holds it again), `icon?`, `placeholder?`, `inline?` (for
+  a sheet), `label?`. A choice may carry `data-detail` and `data-initials`.
 - A route behind it is `pages/admin/complete/<what>.ts` with an entry of its own in `routes.ts`, under the guard of the
   list it is of. It hands its reading to `answered` (`complete-answers.ts`), which takes the words from the body, reads
   nothing for one letter, and counts with the searches of the person. An answer is a line the person could have
@@ -218,14 +219,20 @@ is sent, and nothing that a button of the page does not do. All of them are draw
   season that stands. An answer that could not be read whole is a 500, and the field says that none came.
 - `PickBar` stands at the foot of a list, inside the element marked `data-pick` whose rows are marked `data-pick-row`:
   `locale`, `count` (how many the server drew ticked), `clear` (the page with nothing ticked), `counts?` (the message
-  that counts, `search.people`); slot: what can be done. A thing in it marked `data-pick-key="m"` answers to that key.
+  that counts, `search.people`), `most?` (how many one press takes: with more ticked the bar says so, the buttons
+  that would send them rest, and a team they are dragged over says the same and takes nobody); slot: what can be done. A
+  thing in it marked `data-pick-key="m"` answers to that key.
+  On a phone it is fixed at the window's foot, and the page keeps its height free under the last row (`--pk-bar`), so a
+  list adds no room of its own.
 - `DragArea` goes round rows and their targets: `locale`, `field?` (the name a card without a box is posted under). A
   row is `data-drag="id"` with `data-name`, `data-from` for the team it is in, and a `Grip` or `data-drag-anywhere`. A
   target is a `Target` (`form`, `field`, `value`, `name`, `team?`, `has?`, `of?`, `left?`, `note?`, `refuses?`,
   `fresh?`), or an element with `data-drop` that holds a button marked `data-drop-go`; letting go presses that button.
   Whoever cannot be moved has a box that is `disabled`, and is taken by nobody.
 - `Face` is the round picture of a person, a team or a thing: `initials` or `icon`, `team?`, `small?`. The colour of a
-  team is its place among the teams of its season (`teamsInOrder`, `teamColour`), and no page chooses one.
+  team is its place among the teams of its season (`teamsInOrder`, `teamColour`), and no page chooses one. There are
+  twelve; from the thirteenth team on a colour comes again with a second mark, an open square and a ring around the
+  initials. Whatever draws a team's square takes `--pk-team-mark`, which holds the colour with its mark.
 
 ### A record and its decision
 
@@ -630,6 +637,10 @@ that comes back from the second step (`page.ts`).
   more every three hours (`TEST_LIMIT` of `send.ts`), fewer than the twenty a day an address takes, after which an email
   is never sent; the next is refused with 429 and keeps what was typed.
 - What an email may name is decided in `packages/email/src/templates`, for a save and for a test alike.
+- Words that name a village, a team or a leader that is still a secret are asked about before they are saved
+  (`SecretQuestion.astro`): of the season for its own words, of every season within reach for the organisation's.
+- An email of an archived season opens on its letter alone, and a post that would change its words is refused with 409
+  (`performPost` of `actions.ts`).
 
 ### The server
 
@@ -656,6 +667,8 @@ pages had under `/admin`, whose GETs lead on; whoever deletes data and does not 
   organisation's zone. A copy that is made and an erasure that is carried out close the requests they answer
   (`0105_history.sql`, `erasure_answers`); a correction is marked done by whoever made it. Who was erased stands with the
   seasons that are due, for whoever holds `seasons.delete_data`.
+- A correction says what is wrong in the person's own words (`data_request.words`, `0106_correction.sql`), which the
+  office reads in its row. They are emptied as the request is closed, and no address, log or record has them.
 - A post refused for an old sign-in is drawn as the same page with the question over it, so an address of before leads on
   only when `locals.held` asks nothing.
 

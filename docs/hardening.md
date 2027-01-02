@@ -184,6 +184,7 @@ gone. Its rules as they hold now:
 - Staff cannot close their own request (policy plus the data_request_not_own check), and closeRequest refuses it as 'own': 0034_portal.sql, packages/apply/src/portal/requests.ts
 - At most one open request per person and kind; a second ask is refused as 'exists', not duplicated: 0034_portal.sql data_request_one_open, requests.ts askRequest
 - A closed request never changes and no request is ever deleted or truncated; closed_at comes from the database: 0034_portal.sql data_request_guard
+- A correction is asked for with the person's words and no other request has any; they are never written over, are emptied as the request is closed, and stand in no record of a change, log or address: 0106_correction.sql data_request_words, data_request_own_insert, data_request_guard; requests.ts askRequest
 - Withdrawing someone else's request gives not_found; withdrawing a closed one gives closed: requests.ts withdrawRequest
 - staff may read person names only for people who asked or closed a request (person_data_request_reader): 0034_portal.sql
 - setLanguage accepts only en/ro/es, changes only your own person.locale in your own context, and records person.language: packages/apply/src/portal/profile.ts
@@ -1063,7 +1064,8 @@ made before 0074 cannot be sent again.
 - Neither `waits` nor due_told_on is read by a service role: both say who has opened theirs: 0090 the grants on task_assignee and survey_assignment
 - An advance for a team that is a secret is refused before its leader is looked at, and one for a leader who does not know their team yet too; a leader reads their advances only for a team open to them: 0090 cash_advance_guard, cash_advance_visible
 - A copy of one's own data leaves out the team, the role of a team, the tasks and their items, the survey, and the message that waits or was passed over, while the team is a secret to them; its README has the same line for everybody, and the office reads on the request that something waits: 0090 lifecycle_export, lifecycle_export_waits, apps/app/src/components/lifecycle/words.ts
-- secret_names gives the villages and teams that are a secret to the contexts that write events, messages, surveys and materials, and the leaders' names to whoever reads the teams alone: 0090 secret_names
+- secret_names gives the villages and teams that are a secret to the contexts that write events, messages, surveys, materials and the words of the automatic emails, and the leaders' names to whoever reads the teams alone: 0090 and 0106 secret_names
+- The words of an automatic email ask before they are saved, a season's own of its secrets and the organisation's of every season in reach; the words of an archived season are refused: apps/app/src/components/email-templates/actions.ts
 - Typed words are compared folded for accents and case, whole words only, in every language typed, and never refused: packages/season/src/teams/secret.ts secretsIn
 - The region beside a person of a public page is refused when it names a village of the list, open or secret, of any season: 0090 names_a_village, apps/app/src/components/page-editor/village.ts
 - An event asks before it is saved unless its team alone or a role of the office reads it, a material whenever it is saved; words that said the same to the same readers before ask nothing: apps/app/src/components/events/actions.ts, components/resource-editor/actions.ts

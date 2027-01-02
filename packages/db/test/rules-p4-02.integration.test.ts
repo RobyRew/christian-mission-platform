@@ -131,7 +131,8 @@ async function addRequest(
   kind: 'export' | 'erasure' | 'correction',
 ): Promise<string> {
   return adminValue<string>(
-    `insert into data_request (person_id, kind) values ($1, $2) returning id::text as value`,
+    `insert into data_request (person_id, kind, words)
+     values ($1, $2, case when $2 = 'correction' then 'My city is wrong.' end) returning id::text as value`,
     [person, kind],
   );
 }
@@ -774,15 +775,15 @@ describe('P4-02: erasure_carry_out and retention_apply do nothing outside the re
     // request of somebody else stays (0105_history.sql).
     expect(
       await adminRows(
-        `select r.kind, r.state, r.closed_by::text as by, r.closed_at is not null as dated,
+        `select r.kind, r.state, r.closed_by::text as by, r.closed_at is not null as dated, r.words,
                 (select count(*)::integer from audit_event e
                   where e.action = 'data_request.close' and e.entity_id = r.id::text) as recorded
            from data_request r where r.person_id = $1 order by r.kind`,
         [marked],
       ),
     ).toEqual([
-      { kind: 'correction', state: 'done', by: boss, dated: true, recorded: 1 },
-      { kind: 'erasure', state: 'done', by: boss, dated: true, recorded: 1 },
+      { kind: 'correction', state: 'done', by: boss, dated: true, words: null, recorded: 1 },
+      { kind: 'erasure', state: 'done', by: boss, dated: true, words: null, recorded: 1 },
     ]);
     expect(
       await adminValue<string>('select state as value from data_request where id = $1', [other]),

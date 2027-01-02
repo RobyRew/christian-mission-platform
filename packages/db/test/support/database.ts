@@ -73,7 +73,17 @@ export interface DatabaseOptions {
 
 const randomName = (): string => `test_${randomBytes(8).toString('hex')}`;
 
-async function mark(client: Client, name: string, environment: string | undefined): Promise<void> {
+/**
+ * The settings of a database, which are kept of it and not in it, so that a copy has none of them: the time zone of the
+ * platform's server, and the mark. A local cluster takes the zone of its machine, where `current_date` is another day than
+ * on the server for the first hours after midnight.
+ */
+async function settle(
+  client: Client,
+  name: string,
+  environment: string | undefined,
+): Promise<void> {
+  await client.query(`alter database ${client.escapeIdentifier(name)} set timezone to 'UTC'`);
   if (environment === undefined) return;
   await client.query(
     `alter database ${client.escapeIdentifier(name)} set platform.environment = ${client.escapeLiteral(environment)}`,
@@ -85,7 +95,7 @@ export async function freshDatabase(options: DatabaseOptions = {}): Promise<Fres
   const name = randomName();
   await withClient(adminUrl(), async (client) => {
     await createDatabase(client, name, 'migrator');
-    await mark(client, name, options.environment);
+    await settle(client, name, options.environment);
   });
   // As the bootstrap does for the platform's own database.
   await withClient(withDatabase(adminUrl(), name), secureDatabase);
@@ -188,7 +198,7 @@ export async function migratedDatabase(options: DatabaseOptions = {}): Promise<M
         `grant ${privilege} on database ${client.escapeIdentifier(fresh.name)} to ${client.escapeIdentifier(role)}`,
       );
     }
-    await mark(client, fresh.name, options.environment);
+    await settle(client, fresh.name, options.environment);
   });
   const here = (name: string): string => withDatabase(setting(name), fresh.name);
   return {

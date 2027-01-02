@@ -7,6 +7,8 @@
  * question needs outside any context, then becomes `app_rw` with a context written by hand as `withContext`
  * writes it; everything is rolled back after. Names are invented.
  */
+import { randomUUID } from 'node:crypto';
+
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
@@ -22,6 +24,7 @@ import {
   type TeamFunction,
 } from '../src/teams/input.ts';
 import { addLocation, saveLocation } from '../src/teams/locations.ts';
+import { makeTeam } from '../src/teams/make.ts';
 import { movePeople, undoPeople } from '../src/teams/move.ts';
 import {
   chooseWhoKnows,
@@ -415,6 +418,60 @@ describe('names, versions and use (errors.ts, locations.ts, teams.ts)', () => {
       'taken',
       ['location'],
     ]);
+  });
+
+  test('a new team with the name or the place of one that is there gives that one and makes none', async () => {
+    const made = await inContext(manage([season]), nothing, async (client) => {
+      const count = async (): Promise<number> =>
+        (
+          await client.query<{ n: number }>(
+            'select count(*)::int as n from team where season_id = $1',
+            [season],
+          )
+        ).rows[0]?.n ?? 0;
+      const before = await count();
+      // A team that is called otherwise than its place: its own name, typed, was refused as taken before.
+      const team = await addTeam(client, season, {
+        location: lakeside,
+        name: 'Example Shore Team',
+        expectedChildren: null,
+        ageGroups: [],
+        albumUrl: null,
+        places: null,
+      });
+      const byName = await makeTeam(client, season, { name: ' example SHORE team ' });
+      const byPlace = await makeTeam(client, season, { location: lakeside });
+      const fresh = await makeTeam(client, season, { name: 'Example Far Meadow' });
+      return { team, byName, byPlace, fresh, more: (await count()) - before };
+    });
+    expect(made.byName).toEqual({ team: made.team, made: false });
+    expect(made.byPlace).toEqual({ team: made.team, made: false });
+    expect(made.fresh.made).toBe(true);
+    expect(made.more).toBe(2);
+  });
+
+  test('a place that is called like a team somewhere else is taken, and whoever manages another season is given no team by its name', async () => {
+    const byPlace = await inContext(manage([season]), nothing, async (client) => {
+      const place = await addLocation(client, { name: 'Example Dune', place: null, note: null });
+      await addTeam(client, season, {
+        location: lakeside,
+        name: 'example DUNE',
+        expectedChildren: null,
+        ageGroups: [],
+        albumUrl: null,
+        places: null,
+      });
+      return refusedWith(makeTeam(client, season, { location: place }));
+    });
+    expect([byPlace?.code, byPlace?.fields]).toEqual(['taken', ['name']]);
+
+    const elsewhere = await inContext(manage([randomUUID()]), nothing, (client) =>
+      makeTeam(client, season, { name: 'Example Hill' }).then(
+        (given) => given,
+        () => 'refused',
+      ),
+    );
+    expect(elsewhere).toBe('refused');
   });
 
   test('a unique violation of each name maps to its field', () => {

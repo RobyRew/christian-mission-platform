@@ -5,6 +5,8 @@
  * The tests write the opening they need as the superuser, then become a service role with a context written by hand as
  * `withContext` writes it, and are rolled back. Names are invented.
  */
+import { randomUUID } from 'node:crypto';
+
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
@@ -728,6 +730,8 @@ describe('the names a text may hold (secret_names)', () => {
         'campaigns.send',
         'surveys.manage',
         'content.manage',
+        // The automatic emails (0106_correction.sql).
+        'seasons.manage',
       ]) {
         await become(client, holdsAll(purpose));
         const names = await rowsIn<Name>(client, NAMES, [SEASON]);
@@ -769,6 +773,19 @@ describe('the names a text may hold (secret_names)', () => {
           `${leader.family} ${leader.given}`,
         ]),
       );
+    }));
+
+  test('whoever runs one season reads its names alone, also when the words are the organisation’s', () =>
+    rolledBack(async (client) => {
+      await secret(client);
+      await become(client, holds('seasons.manage'));
+      const names = await rowsIn<Name>(client, NAMES, [SEASON]);
+      expect(names.some((each) => each.kind === 'place')).toBe(true);
+      expect(await rowsIn(client, NAMES, [null])).toEqual(names);
+      await become(client, { ...holds('seasons.manage'), seasons: [randomUUID()] });
+      for (const season of [SEASON, null]) {
+        expect(await rowsIn(client, NAMES, [season])).toEqual([]);
+      }
     }));
 
   test('nobody asks for them in a context of their own, or in one made for something else', () =>

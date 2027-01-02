@@ -1,6 +1,7 @@
 /**
  * A team for a place (docs/slices/P1-23.md, section 8): the place is one of the catalogue, or a name that is typed and
- * added to it on the way. A season has one team in a place, so a place that has one gives that team and no second. Every
+ * added to it on the way. A season has one team in a place and one of a name, so a place that has a team, and a name
+ * that is a team's whose place is called otherwise, give that team and no second. Every
  * function runs in its caller's transaction, in a context made for `teams.manage`; raw SQL with bound values only.
  */
 import { isId } from '@platform/core/access/scopes';
@@ -33,8 +34,9 @@ const FOUND = `select l.id::text as id, l.name, l.archived,
   from location l`;
 
 /**
- * The team of the season for a place: `location` by its id, else `name`, which is a place of the catalogue called so or
- * a new one. The team is called like the place. An archived place is `invalid` on `location`, as for `addTeam`.
+ * The team of the season for a place: `location` by its id, else `name`, which is a place of the catalogue called so, a
+ * team of the season called so, or a new place. The team is called like the place. An archived place is `invalid` on
+ * `location`, as for `addTeam`; a place chosen by its id whose name is that of a team somewhere else is `taken`.
  */
 export async function makeTeam(
   client: Queryable,
@@ -53,6 +55,15 @@ export async function makeTeam(
         ]),
   );
   if (found?.team !== null && found?.team !== undefined) return { team: found.team, made: false };
+  if (!byId) {
+    const [called] = rowsOf<{ id: string }>(
+      await client.query(
+        `select id::text as id from team where season_id = $1 and fold_text(name) = fold_text($2)`,
+        [season, place.name.trim()],
+      ),
+    );
+    if (called !== undefined) return { team: called.id, made: false };
+  }
   if (found === undefined && byId) throw new TeamError('invalid', ['location']);
   if (found?.archived === true) throw new TeamError('invalid', ['location', 'archived']);
   const name = found?.name ?? (byId ? '' : place.name.trim());

@@ -306,6 +306,53 @@ describe('P2-02: at most one open request per person and kind', () => {
   });
 });
 
+// 0106_correction.sql.
+describe('P1-23: what is wrong stands in an open correction alone, and is never written over', () => {
+  const ASK = 'insert into data_request (kind, words) values ($1, $2)';
+  const WORDS = 'My birth date is wrong.';
+
+  test('a person asks for a correction with its words, and for nothing else with any', async () => {
+    const me = await addPerson('Me');
+    const refused = { code: INSUFFICIENT_PRIVILEGE };
+    expect(await answer(own(me), ASK, ['correction', null])).toMatchObject(refused);
+    expect(await answer(own(me), ASK, ['export', WORDS])).toMatchObject(refused);
+    for (const words of ['   ', 'a'.repeat(1001)]) {
+      expect(await answer(own(me), ASK, ['correction', words])).toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'data_request_words',
+      });
+    }
+    expect(await answer(own(me), ASK, ['correction', WORDS])).toEqual({ changed: 1 });
+    expect(await answer(own(me), ASK, ['export', null])).toEqual({ changed: 1 });
+  });
+
+  test('nobody changes the words, and they go as the request is closed', async () => {
+    const me = await addPerson('Me');
+    const boss = await addPerson('Boss');
+    expect(await answer(own(me), ASK, ['correction', WORDS])).toEqual({ changed: 1 });
+    const request = await adminValue<string>(
+      'select id::text as value from data_request where person_id = $1',
+      [me],
+    );
+    expect(
+      await answer(own(me), `update data_request set words = 'Other' where id = $1`, [request]),
+    ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+    for (const text of [
+      `update data_request set words = 'Other' where id = $1 and $2::uuid is not null`,
+      `update data_request set words = null where id = $1 and $2::uuid is not null`,
+      `update data_request set state = 'done', closed_by = $2, words = 'Other' where id = $1`,
+    ]) {
+      expect(await bare(text, [request, boss])).toMatchObject({ constraint: 'data_request_guard' });
+    }
+    expect(await answer(staff(boss), CLOSE, [request, boss])).toEqual({ changed: 1 });
+    expect(
+      await adminValue<boolean>('select words is null as value from data_request where id = $1', [
+        request,
+      ]),
+    ).toBe(true);
+  });
+});
+
 describe('P2-02: a closed request never changes, none is deleted or truncated, and closed_at comes from the database', () => {
   test('a closed request is not changed, not reopened and not deleted, by anyone', async () => {
     const boss = await addPerson('Boss');

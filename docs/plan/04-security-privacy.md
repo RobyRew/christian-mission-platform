@@ -79,8 +79,9 @@ trail.
    *(A-25)*: an application draft never sent is deleted 90 days after registration closes; the sensitive parts
    of an application (medical, guardian, pastor, notes) are deleted 90 days after the season ends for
    applicants who were declined or withdrew, and when the season is archived for participants; supervised
-   conversations are deleted 24 months after the season ends. A person can ask for their own data or its
-   erasure at any time; erasure reaches the backups as they rotate out.
+   conversations are deleted 24 months after the season ends. A person can ask for their own data, its
+   correction or its erasure at any time; what they say is wrong is kept while that request is open and no
+   longer; erasure reaches the backups as they rotate out.
 8. **Messages stay private.** Staff "see everywhere" does not include end-to-end encrypted conversations; no
    role can read them.
 9. **Emails carry little.** No sensitive value in a subject line; links instead of attachments for files that

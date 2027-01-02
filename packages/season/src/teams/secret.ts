@@ -1,6 +1,6 @@
 /**
  * Words typed by hand that name a village, a team or a leader of a team that is still a secret (docs/slices/P1-24.md,
- * rule 6). The names are read by `secret_names` of 0090 in the context of the act itself, so a form learns only the
+ * rule 6). The names are read by `secret_names` of 0106 in the context of the act itself, so a form learns only the
  * names within its reach, and its leaders only for whoever reads the teams. The comparison folds case and accents
  * and takes whole words alone. What is found is asked about once and never refused.
  */

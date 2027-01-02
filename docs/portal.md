@@ -355,4 +355,5 @@ others under "See all"; the season as a line; the newest announcement; the servi
 `pages/trip/[season].astro` (one page in the order a person needs it, on the dated line),
 `pages/me/index.astro` (sections in a list at a desk and as folds on a phone, a switch that posts by itself with a
 script and is a button without one, the word "Saved" after it), `pages/account/data.astro?step=erase` (a final action on
-a step of its own with a tick), `pages/account/second-factor.astro` (a state first, the reason folded).
+a step of its own with a tick; `?step=correct` is one field whose words come back when they are not taken),
+`pages/account/second-factor.astro` (a state first, the reason folded).

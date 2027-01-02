@@ -70,7 +70,8 @@ function rowsOf<R>(result: unknown): R[] {
 /**
  * Moves `items` into `team` with `function`, or out of their teams when `team` is null, and gives the id of the act.
  * Without a function whoever has a team keeps theirs, and whoever has none is a helper. `not_found` for a team or a season
- * out of reach and for nobody of the season, `archived` for one that is over, `invalid` for none or too many.
+ * out of reach and for nobody of the season, `archived` for one that is over, `invalid` on `person` for none and on
+ * `most` for too many.
  */
 export async function movePeople(
   client: Queryable,
@@ -82,7 +83,8 @@ export async function movePeople(
   },
 ): Promise<string> {
   const { season, team, items } = move;
-  if (items.length === 0 || items.length > MOST_MOVED) throw new TeamError('invalid', ['person']);
+  if (items.length === 0) throw new TeamError('invalid', ['person']);
+  if (items.length > MOST_MOVED) throw new TeamError('invalid', ['most']);
   const [row] = rowsOf<{ act: string }>(
     await refusing(() =>
       client.query(`select team_act_move($1, $2, $3, $4::jsonb)::text as act`, [

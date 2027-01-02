@@ -1671,6 +1671,8 @@ export const dataRequest = pgTable('data_request', {
     .notNull()
     .references(() => person.id),
   kind: text('kind').notNull(),
+  /** What is wrong, in the person's own words: of an open correction alone (0106_correction.sql). */
+  words: text('words'),
   state: text('state').notNull().default('open'),
   createdAt: instant('created_at').notNull().defaultNow(),
   closedAt: instant('closed_at'),

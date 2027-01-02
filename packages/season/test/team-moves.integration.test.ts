@@ -14,7 +14,7 @@ import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/d
 import { readBoard } from '../src/teams/board.ts';
 import { TeamError } from '../src/teams/errors.ts';
 import { readTeam as readTeamValues } from '../src/teams/input.ts';
-import { type MoveItem, movePeople, readMove, undoPeople } from '../src/teams/move.ts';
+import { MOST_MOVED, type MoveItem, movePeople, readMove, undoPeople } from '../src/teams/move.ts';
 import { addTeam, listTeams, readTeam, saveTeam } from '../src/teams/teams.ts';
 
 const LONG_TIMEOUT = 120_000;
@@ -304,6 +304,14 @@ describe('several people in one act', () => {
         expect(Object.values(await outcomes(client, act))).toEqual(['moved', 'moved']);
       },
     ));
+
+  test('takes a hundred at once, and of more says that they are too many and moves nobody', () =>
+    rolledBack(nothing, async (client) => {
+      const items = Array.from({ length: MOST_MOVED + 1 }, () => ({ person: freePerson(0) }));
+      const refused = await refusedWith(go(client, items, hill));
+      expect(refused).toMatchObject({ code: 'invalid', fields: ['most'] });
+      expect(await placeOf(client, freePerson(0))).toBeUndefined();
+    }));
 
   test('needs teams.manage of the season, a team of it, somebody, and a season that goes on', () =>
     rolledBack(nothing, async (client) => {

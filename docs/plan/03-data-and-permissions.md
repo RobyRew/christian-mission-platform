@@ -26,7 +26,8 @@ Key columns and constraints only.
 - `dependent` — child travelling with a person in a season: name, age, T-shirt size. No account.
 - `church` — canonical entries; `church_alias` — spelling variants pointing to one church.
 - `consent` — person, kind, text version, given or withdrawn, time, `given_by` (self or guardian), evidence.
-- `data_request` — a person's request to export or erase their data, its state and who handled it.
+- `data_request` — a person's request to export, erase or correct their data, its state and who handled it; an
+  open correction holds what is wrong in the person's own words.
 
 **Seasons and teams**
 - `season` — SEA-01 fields, the training venue, address and hour, and `state`.
